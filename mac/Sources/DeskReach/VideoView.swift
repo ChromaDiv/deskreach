@@ -110,6 +110,7 @@ final class VideoView: NSView {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false } // drags on the screen are swipes, not window moves
     override func mouseDown(with e: NSEvent) { let (x, y) = point(e); send?(Out.touch(.down, x, y)) }
     override func mouseDragged(with e: NSEvent) { let (x, y) = point(e); send?(Out.touch(.move, x, y)) }
     override func mouseUp(with e: NSEvent) { let (x, y) = point(e); send?(Out.touch(.up, x, y)) }

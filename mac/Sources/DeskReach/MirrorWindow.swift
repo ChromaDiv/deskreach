@@ -2,44 +2,75 @@ import AppKit
 import QuartzCore
 import Network
 
-/// A phone-shaped window showing one phone. The strip at the top drags the window, so the
-/// picture itself (including the phone's status bar) stays fully touchable.
+/// A phone-shaped window in the style of iPhone Mirroring: the phone screen with rounded corners inside a
+/// frosted frame, with a top bar (window buttons left, Android buttons right). Frame and bar fade away when
+/// the pointer leaves the top bar, leaving only the phone screen. The bar drags the window; the screen
+/// itself (status bar included) stays fully touchable.
 final class MirrorWindowController: NSObject, NSWindowDelegate {
-    static let bar: CGFloat = 28
+    static let bar: CGFloat = 32   // top bar height
+    static let edge: CGFloat = 10  // frame width at the sides and bottom
 
     let device: Device
     let window: NSWindow
     private let video = VideoView()
+    private let frame = NSVisualEffectView()
+    private let buttons = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var conn: MirrorConnection?
     private var endpoint: NWEndpoint?
     private var server: Process?
     private var token: String? // set while connecting straight over Wi-Fi
+    private var hoverTimer: Timer?
+    private var lastHover = Date()
+    private var chromeShown = true
+    private var showingVideo = false
     var onClose: (() -> Void)?
 
     init(device: Device) {
         self.device = device
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 780 + Self.bar),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         super.init()
         window.title = device.name
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = .black
+        window.isOpaque = false
+        window.backgroundColor = .clear // outside the frame and screen, the window is see-through
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 200, height: 300)
+        window.minSize = NSSize(width: 220, height: 420)
         window.delegate = self
 
         let content = NSView()
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor.black.cgColor
         window.contentView = content
-        video.frame = NSRect(x: 0, y: 0, width: 360, height: 780)
-        video.autoresizingMask = [.width, .height]
-        video.layer?.cornerRadius = 14
+        frame.material = .hudWindow
+        frame.blendingMode = .behindWindow
+        frame.state = .active
+        frame.wantsLayer = true
+        frame.layer?.masksToBounds = true
+        frame.layer?.borderWidth = 0.5
+        frame.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
+        content.addSubview(frame)
         video.layer?.masksToBounds = true
         content.addSubview(video)
+
+        buttons.spacing = 4
+        for (symbol, label, key) in [("chevron.down", "Open or close notifications", Wire.Key.notifications),
+                                     ("arrowtriangle.backward", "Back", .back), ("circle", "Home", .home),
+                                     ("square", "Recent apps", .recents), ("square.grid.3x3", "App drawer", .apps)] {
+            let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
+                .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))!, target: self, action: #selector(press(_:)))
+            b.tag = Int(key.rawValue)
+            b.isBordered = false
+            b.contentTintColor = NSColor.white.withAlphaComponent(0.85)
+            b.toolTip = label
+            b.setAccessibilityLabel(label)
+            b.widthAnchor.constraint(equalToConstant: 26).isActive = true
+            buttons.addArrangedSubview(b)
+        }
+        content.addSubview(buttons)
+
         status.textColor = .secondaryLabelColor
         status.alignment = .center
         status.font = .systemFont(ofSize: 13)
@@ -48,15 +79,52 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         NSLayoutConstraint.activate([
             status.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             status.centerYAnchor.constraint(equalTo: content.centerYAnchor),
-            status.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor, constant: -40),
+            status.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor, constant: -60),
         ])
 
-        window.addTitlebarAccessoryViewController(navBar())
         video.send = { [weak self] d in self?.conn?.send(d) }
         video.onVideoSize = { [weak self] s in self?.fit(s) }
-        video.onFirstFrame = { [weak self] in self?.status.isHidden = true }
+        video.onFirstFrame = { [weak self] in self?.status.isHidden = true; self?.showingVideo = true }
         fit(video.videoSize)
         window.center()
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.checkHover() }
+    }
+
+    /// Places the frame, screen and buttons for the current window size.
+    private func layout() {
+        let b = window.contentView!.bounds, e = Self.edge
+        frame.frame = b
+        video.frame = NSRect(x: e, y: e, width: b.width - 2 * e, height: b.height - e - Self.bar)
+        let radius = video.frame.width * 0.1 // phone-like screen corners
+        video.layer?.cornerRadius = radius
+        frame.layer?.cornerRadius = radius + e // concentric with the screen
+        let size = buttons.fittingSize
+        // Centred on the traffic lights (they sit in the top 28 pt).
+        buttons.frame = NSRect(x: b.width - size.width - 14, y: b.height - 15 - size.height / 2, width: size.width, height: size.height)
+    }
+
+    /// Shows the frame and bar while the pointer is on the top bar (or the top edge of the screen just below
+    /// it), and while dragging; fades them out 0.8 s after it leaves. Polled, so it works on the window's
+    /// see-through parts and when the window isn't active.
+    private func checkHover() {
+        guard window.isVisible else { return }
+        let f = window.frame, p = NSEvent.mouseLocation
+        let zone = NSRect(x: f.minX, y: f.maxY - Self.bar - 16, width: f.width, height: Self.bar + 16)
+        if zone.contains(p) || (chromeShown && NSEvent.pressedMouseButtons != 0 && f.contains(p)) || !showingVideo { // keep it up while connecting
+            lastHover = Date()
+        }
+        let want = Date().timeIntervalSince(lastHover) < 0.8
+        guard want != chromeShown else { return }
+        chromeShown = want
+        let views: [NSView] = [frame, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        if want { views.forEach { $0.isHidden = false } }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.2
+            views.forEach { $0.animator().alphaValue = want ? 1 : 0 }
+        }, completionHandler: { [weak self] in
+            if self?.chromeShown == false { views.forEach { $0.isHidden = true } } // hidden buttons can't be clicked by accident
+            self?.window.invalidateShadow()
+        })
     }
 
     func start() {
@@ -126,34 +194,6 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         c.start()
     }
 
-    /// Android's buttons in the title bar, right side: shade toggle, Back ◁, Home ○, Recents □, app drawer.
-    private func navBar() -> NSTitlebarAccessoryViewController {
-        func button(_ symbol: String, _ label: String, _ key: Wire.Key) -> NSButton {
-            let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: self, action: #selector(press(_:)))
-            b.tag = Int(key.rawValue)
-            b.isBordered = false
-            b.contentTintColor = .secondaryLabelColor
-            b.toolTip = label
-            b.setAccessibilityLabel(label)
-            b.widthAnchor.constraint(equalToConstant: 26).isActive = true
-            return b
-        }
-        let stack = NSStackView(views: [
-            button("chevron.down", "Open or close notifications", .notifications),
-            button("arrowtriangle.backward", "Back", .back),
-            button("circle", "Home", .home),
-            button("square", "Recent apps", .recents),
-            button("square.grid.3x3", "App drawer", .apps),
-        ])
-        stack.spacing = 2
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 8)
-        stack.frame = NSRect(x: 0, y: 0, width: 148, height: Self.bar)
-        let c = NSTitlebarAccessoryViewController()
-        c.view = stack
-        c.layoutAttribute = .trailing
-        return c
-    }
-
     @objc private func press(_ b: NSButton) {
         guard let k = Wire.Key(rawValue: UInt8(b.tag)) else { return }
         conn?.send(Out.key(k))
@@ -168,22 +208,24 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     /// Sizes the window to the phone's shape, at most 85% of the screen's height, keeping the top edge in place.
     private func fit(_ size: CGSize) {
         let maxH = (window.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
-        let h = min(maxH * 0.85, size.height) - Self.bar
-        let w = h * size.width / size.height
+        let h = min(maxH * 0.85, size.height + Self.bar + Self.edge)
         var f = window.frame
         let top = f.maxY
-        f.size = NSSize(width: w, height: h + Self.bar)
+        f.size = NSSize(width: (h - Self.bar - Self.edge) * size.width / size.height + 2 * Self.edge, height: h)
         f.origin.y = top - f.height
         window.setFrame(f, display: true, animate: false)
-        video.frame = NSRect(x: 0, y: 0, width: w, height: h)
+        layout()
     }
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         let s = video.videoSize
-        return NSSize(width: frameSize.width, height: frameSize.width * s.height / s.width + Self.bar)
+        return NSSize(width: frameSize.width, height: (frameSize.width - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge)
     }
 
+    func windowDidResize(_ n: Notification) { layout() }
+
     func windowWillClose(_ n: Notification) {
+        hoverTimer?.invalidate()
         conn?.close()
         conn = nil
         server?.terminate()
