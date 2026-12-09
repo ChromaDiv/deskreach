@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 if CommandLine.arguments.contains("--selftest") {
@@ -16,7 +17,7 @@ struct PickerView: View {
             if finder.all.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Looking for phones…").font(.headline)
-                    Text("Plug in your Android phone with USB debugging on, or pair it over Wi-Fi below.")
+                    Text("Plug in your Android phone with USB debugging on. After that it also works over Wi-Fi, until the phone restarts. Or pair over Wi-Fi with a QR code below.")
                         .foregroundStyle(.secondary)
                 }
             } else {
@@ -38,7 +39,7 @@ struct PickerView: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
                 }
             }
-            Button("Pair a phone over Wi-Fi…") { pairOverWiFi() }
+            Button("Pair a phone over Wi-Fi…") { QRPairing.show() }
             if DeviceFinder.adb == nil {
                 Text("Cable mode needs adb: brew install android-platform-tools").font(.caption).foregroundStyle(.secondary)
             }
@@ -49,34 +50,66 @@ struct PickerView: View {
     }
 }
 
-/// Pairs through Android's Wireless debugging (Developer options ▸ Wireless debugging ▸ Pair device with pairing code).
-/// After pairing, adb reconnects to the phone by itself whenever both are on the same Wi-Fi.
-func pairOverWiFi() {
-    let a = NSAlert()
-    a.messageText = "Pair a phone over Wi-Fi"
-    a.informativeText = "On the phone: Settings ▸ Developer options ▸ Wireless debugging ▸ Pair device with pairing code. Type what it shows."
-    let address = NSTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 24))
-    address.placeholderString = "IP address & port, e.g. 192.168.1.20:37891"
-    let code = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-    code.placeholderString = "Wi-Fi pairing code"
-    let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 54))
-    box.addSubview(address)
-    box.addSubview(code)
-    a.accessoryView = box
-    a.addButton(withTitle: "Pair")
-    a.addButton(withTitle: "Cancel")
-    a.window.initialFirstResponder = address
-    guard a.runModal() == .alertFirstButtonReturn else { return }
-    let addr = address.stringValue.trimmingCharacters(in: .whitespaces), pin = code.stringValue.filter(\.isNumber)
-    DispatchQueue.global().async {
-        let ok = DeviceFinder.pair(addr, pin)
-        DispatchQueue.main.async {
-            let r = NSAlert()
-            r.messageText = ok ? "Paired" : "Couldn't pair"
-            r.informativeText = ok ? "The phone appears in the list in a few seconds while Wireless debugging is on."
-                                   : "Check the address and code (the code changes each time the pairing screen opens) and that both are on the same Wi-Fi."
-            r.runModal()
+/// Wireless-debugging pairing by QR code, as Android Studio does it: the phone scans
+/// "WIFI:T:ADB;S:<name>;P:<code>;;", then announces <name> over mDNS (_adb-tls-pairing) and we `adb pair` it.
+/// After pairing, adb reconnects to the phone by itself whenever Wireless debugging is on.
+final class QRPairing: NSObject, NSWindowDelegate {
+    static var current: QRPairing?
+    private let window: NSWindow
+    private let label = NSTextField(wrappingLabelWithString: "")
+    private let name = "DeskReach-" + String((0..<6).map { _ in "abcdefghjkmnpqrstuvwxyz23456789".randomElement()! })
+    private let code = String(format: "%06d", Int.random(in: 0...999_999))
+    private var timer: Timer?
+    private var busy = false
+
+    static func show() {
+        current?.window.close()
+        current = QRPairing()
+    }
+
+    override init() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 430), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        super.init()
+        window.title = "Pair over Wi-Fi"
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        let qr = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data("WIFI:T:ADB;S:\(name);P:\(code);;".utf8)])!
+            .outputImage!.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        let cg = CIContext().createCGImage(qr, from: qr.extent)!
+        let image = NSImageView(image: NSImage(cgImage: cg, size: NSSize(width: 260, height: 260)))
+        image.frame = NSRect(x: 40, y: 130, width: 260, height: 260)
+        label.frame = NSRect(x: 20, y: 20, width: 300, height: 100)
+        label.alignment = .center
+        label.stringValue = "On the phone: Settings ▸ Developer options ▸ Wireless debugging ▸ Pair device with QR code, then scan this. Keep the phone on the same Wi-Fi as this Mac."
+        window.contentView?.addSubview(image)
+        window.contentView?.addSubview(label)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.look() }
+    }
+
+    private func look() {
+        guard !busy, let adb = DeviceFinder.adb else { return }
+        busy = true
+        let name = name, code = code
+        DispatchQueue.global().async {
+            let line = DeviceFinder.run(adb, ["mdns", "services"])?.split(separator: "\n")
+                .first { $0.contains(name) && $0.contains("_adb-tls-pairing") }
+            let paired = line.flatMap { $0.split(whereSeparator: \.isWhitespace).last }.map { DeviceFinder.pair(String($0), code) }
+            DispatchQueue.main.async {
+                self.busy = false
+                guard let paired else { return }
+                self.timer?.invalidate()
+                self.label.stringValue = paired ? "Paired. The phone appears in the list in a few seconds."
+                                                : "Pairing failed. Close this window and try again."
+                if paired { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.window.close() } }
+            }
         }
+    }
+
+    func windowWillClose(_ n: Notification) {
+        timer?.invalidate()
+        if QRPairing.current === self { QRPairing.current = nil }
     }
 }
 

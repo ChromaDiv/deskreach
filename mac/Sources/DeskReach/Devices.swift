@@ -13,6 +13,8 @@ struct Device: Identifiable, Hashable {
 final class DeviceFinder: ObservableObject {
     @Published private(set) var all: [Device] = []
     private var timer: Timer?
+    private var switched = Set<String>() // cable serials already moved to Wi-Fi this session
+    private var reconnecting = false
 
     // shortcut: uses the adb installed on this Mac; bundle platform-tools inside the app before shipping it.
     static let adb: String? = [NSHomeDirectory() + "/Library/Android/sdk/platform-tools/adb", "/opt/homebrew/bin/adb", "/usr/local/bin/adb"]
@@ -35,8 +37,47 @@ final class DeviceFinder: ObservableObject {
                 let model = f.first { $0.hasPrefix("model:") }.map { $0.dropFirst(6).replacingOccurrences(of: "_", with: " ") }
                 return Device(serial: String(f[0]), name: model ?? String(f[0]))
             }
-            DispatchQueue.main.async { if self.all != list { self.all = list } }
+            DispatchQueue.main.async {
+                if self.all != list { self.all = list }
+                for d in list where !d.wireless && !self.switched.contains(d.serial) {
+                    self.switched.insert(d.serial)
+                    DispatchQueue.global(qos: .utility).async { Self.moveToWiFi(d.serial) }
+                }
+                self.reconnectKnown(except: Set(list.map(\.serial)))
+            }
         }
+    }
+
+    /// Phones that were plugged in before: adb addresses to reconnect to over Wi-Fi.
+    private static var known: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "wifiAddresses") ?? [] }
+        set { UserDefaults.standard.set(Array(newValue.suffix(8)), forKey: "wifiAddresses") }
+    }
+
+    private func reconnectKnown(except listed: Set<String>) {
+        let missing = Self.known.filter { !listed.contains($0) }
+        guard let adb = Self.adb, !missing.isEmpty, !reconnecting else { return }
+        reconnecting = true
+        DispatchQueue.global(qos: .utility).async {
+            for a in missing { _ = Self.run(adb, ["connect", a]) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.reconnecting = false }
+        }
+    }
+
+    /// While on the cable (so already trusted), switch the phone's adb to also listen on Wi-Fi (port 5555)
+    /// and connect to it there, so unplugging keeps the phone in the list. Lasts until the phone restarts.
+    private static func moveToWiFi(_ serial: String) {
+        guard let adb,
+              let out = run(adb, ["-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"]),
+              let ip = out.components(separatedBy: "inet ").dropFirst().first?.split(separator: "/").first
+        else { return }
+        let addr = "\(ip):5555"
+        if run(adb, ["-s", serial, "shell", "getprop", "service.adb.tcp.port"])?.trimmingCharacters(in: .whitespacesAndNewlines) != "5555" {
+            _ = run(adb, ["-s", serial, "tcpip", "5555"]) // adb on the phone restarts; the cable reconnects by itself
+            Thread.sleep(forTimeInterval: 2)
+        }
+        _ = run(adb, ["connect", addr])
+        DispatchQueue.main.async { known = known.filter { $0 != addr } + [addr] }
     }
 
     /// `adb forward` a free Mac port to the DeskReach server's port on the phone; returns the Mac port.
@@ -65,7 +106,7 @@ final class DeviceFinder: ObservableObject {
         return (try? p.run()) != nil ? p : nil
     }
 
-    /// `adb pair` with the address and code from the phone's Wireless debugging ▸ Pair device with pairing code.
+    /// `adb pair` with a pairing address found over mDNS and the code from our QR.
     static func pair(_ address: String, _ code: String) -> Bool {
         guard let adb else { return false }
         return run(adb, ["pair", address, code])?.contains("Successfully paired") == true
