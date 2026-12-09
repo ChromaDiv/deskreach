@@ -3,7 +3,7 @@ import Network
 
 /// One TCP session with the phone: handshake, then a stream of video packets in, control packets out.
 final class MirrorConnection {
-    enum End { case badCode, ended(started: Bool, String) }
+    enum End { case ended(started: Bool, String) }
 
     private let conn: NWConnection
     private let code: [UInt8]
@@ -47,7 +47,7 @@ final class MirrorConnection {
         read(5) { [weak self] d in
             guard let self else { return }
             guard Array(d.prefix(4)) == Wire.magic else { return self.end(.ended(started: false, "That isn't a DeskReach phone.")) }
-            guard d[4] == 0 else { return self.end(.badCode) }
+            guard d[4] == 0 else { return self.end(.ended(started: false, "The phone refused the connection.")) }
             self.started = true
             self.readPacket()
         }

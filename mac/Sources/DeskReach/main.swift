@@ -16,17 +16,17 @@ struct PickerView: View {
             if finder.all.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Looking for phones…").font(.headline)
-                    Text("Plug in your Android phone with USB debugging on, or open DeskReach on the phone and tap Start sharing while it's on the same Wi-Fi as this Mac.")
+                    Text("Plug in your Android phone with USB debugging on, or pair it over Wi-Fi below.")
                         .foregroundStyle(.secondary)
                 }
             } else {
                 ForEach(finder.all) { d in
                     Button { connect(d) } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: d.isUSB ? "cable.connector" : "wifi").frame(width: 22)
+                            Image(systemName: d.wireless ? "wifi" : "cable.connector").frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(d.name).font(.body.weight(.medium))
-                                Text(d.isUSB ? "Cable" : "Wi-Fi").font(.caption).foregroundStyle(.secondary)
+                                Text(d.wireless ? "Wi-Fi" : "Cable").font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -38,6 +38,7 @@ struct PickerView: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
                 }
             }
+            Button("Pair a phone over Wi-Fi…") { pairOverWiFi() }
             if DeviceFinder.adb == nil {
                 Text("Cable mode needs adb: brew install android-platform-tools").font(.caption).foregroundStyle(.secondary)
             }
@@ -45,6 +46,37 @@ struct PickerView: View {
         }
         .padding(20)
         .frame(width: 380, height: 440)
+    }
+}
+
+/// Pairs through Android's Wireless debugging (Developer options ▸ Wireless debugging ▸ Pair device with pairing code).
+/// After pairing, adb reconnects to the phone by itself whenever both are on the same Wi-Fi.
+func pairOverWiFi() {
+    let a = NSAlert()
+    a.messageText = "Pair a phone over Wi-Fi"
+    a.informativeText = "On the phone: Settings ▸ Developer options ▸ Wireless debugging ▸ Pair device with pairing code. Type what it shows."
+    let address = NSTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 24))
+    address.placeholderString = "IP address & port, e.g. 192.168.1.20:37891"
+    let code = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+    code.placeholderString = "Wi-Fi pairing code"
+    let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 54))
+    box.addSubview(address)
+    box.addSubview(code)
+    a.accessoryView = box
+    a.addButton(withTitle: "Pair")
+    a.addButton(withTitle: "Cancel")
+    a.window.initialFirstResponder = address
+    guard a.runModal() == .alertFirstButtonReturn else { return }
+    let addr = address.stringValue.trimmingCharacters(in: .whitespaces), pin = code.stringValue.filter(\.isNumber)
+    DispatchQueue.global().async {
+        let ok = DeviceFinder.pair(addr, pin)
+        DispatchQueue.main.async {
+            let r = NSAlert()
+            r.messageText = ok ? "Paired" : "Couldn't pair"
+            r.informativeText = ok ? "The phone appears in the list in a few seconds while Wireless debugging is on."
+                                   : "Check the address and code (the code changes each time the pairing screen opens) and that both are on the same Wi-Fi."
+            r.runModal()
+        }
     }
 }
 

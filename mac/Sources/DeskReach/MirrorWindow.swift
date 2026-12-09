@@ -12,7 +12,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private let status = NSTextField(wrappingLabelWithString: "")
     private var conn: MirrorConnection?
     private var endpoint: NWEndpoint?
-    private var launchedApp = false
+    private var server: Process?
     var onClose: (() -> Void)?
 
     init(device: Device) {
@@ -60,71 +60,38 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(video)
         say("Connecting to \(device.name)…")
-        switch device.kind {
-        case .wifi(let ep):
-            endpoint = ep
-            attempt(code: UserDefaults.standard.string(forKey: codeKey), deadline: Date())
-        case .usb(let serial):
-            DispatchQueue.global().async {
-                let port = DeviceFinder.forward(serial)
-                DispatchQueue.main.async {
-                    guard let port else { return self.say("Couldn't reach the phone over the cable. Unplug it, plug it back in and allow USB debugging.") }
-                    self.endpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
-                    self.attempt(code: "000000", deadline: .distantFuture) // wait while the phone owner starts sharing
-                }
+        let serial = device.serial
+        DispatchQueue.global().async {
+            DeviceFinder.ensureInstalled(serial)
+            let port = DeviceFinder.forward(serial)
+            DispatchQueue.main.async {
+                guard let port else { return self.say("Couldn't reach the phone. Check the cable or Wireless debugging, and allow debugging on the phone.") }
+                self.endpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
+                self.attempt(deadline: Date().addingTimeInterval(15))
             }
         }
     }
 
-    private var codeKey: String { "code." + device.id }
-
-    /// Connects; over the cable it keeps retrying while the phone owner taps "Start now".
-    private func attempt(code: String?, deadline: Date, wrongCode: Bool = false) {
+    /// Starts the server on the phone (it serves one connection, then exits) and connects, retrying while it starts.
+    private func attempt(deadline: Date) {
         guard window.isVisible, let endpoint else { return }
-        guard let code = code ?? askCode(wrong: wrongCode) else { return say("Not paired. Close this window to go back.") }
-        let c = MirrorConnection(endpoint: endpoint, code: code)
+        if server?.isRunning != true { server = DeviceFinder.startServer(device.serial) }
+        let c = MirrorConnection(endpoint: endpoint, code: "000000")
         c.onPacket = { [weak self] t, p in self?.video.handle(t, p) }
         c.onEnd = { [weak self] end in
             guard let self else { return }
-            switch end {
-            case .badCode:
-                UserDefaults.standard.removeObject(forKey: self.codeKey)
-                self.attempt(code: nil, deadline: deadline, wrongCode: true)
-            case .ended(let started, let why):
-                if started {
-                    self.status.isHidden = false
-                    self.say("Reconnecting…")
-                    self.attempt(code: code, deadline: Date().addingTimeInterval(20))
-                } else if Date() < deadline {
-                    if case .usb(let serial) = self.device.kind, !self.launchedApp {
-                        self.launchedApp = true
-                        self.say("On your phone, tap Start sharing, then Start now.")
-                        DispatchQueue.global().async { DeviceFinder.launchApp(serial) }
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.attempt(code: code, deadline: deadline) }
-                } else {
-                    self.say("Couldn't connect: \(why)\nMake sure DeskReach is sharing on the phone, then close this window and try again.")
-                }
+            if case .ended(true, _) = end {
+                self.say("Reconnecting…")
+                return self.attempt(deadline: Date().addingTimeInterval(15))
+            }
+            if Date() < deadline {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.attempt(deadline: deadline) }
+            } else if case .ended(_, let why) = end {
+                self.say("Couldn't connect: \(why)\nClose this window and try again.")
             }
         }
         conn = c
         c.start()
-        if !device.isUSB { UserDefaults.standard.set(code, forKey: codeKey) } // cleared again if the phone rejects it
-    }
-
-    private func askCode(wrong: Bool) -> String? {
-        let a = NSAlert()
-        a.messageText = wrong ? "That code didn't match" : "Pair with \(device.name)"
-        a.informativeText = "Enter the 6-digit code shown in DeskReach on your phone."
-        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-        f.placeholderString = "6-digit code"
-        a.accessoryView = f
-        a.addButton(withTitle: "Pair")
-        a.addButton(withTitle: "Cancel")
-        a.window.initialFirstResponder = f
-        guard a.runModal() == .alertFirstButtonReturn else { return nil }
-        let code = f.stringValue.filter(\.isNumber)
-        return code.count == 6 ? code : askCode(wrong: true)
     }
 
     private func say(_ s: String) {
@@ -153,6 +120,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ n: Notification) {
         conn?.close()
         conn = nil
+        server?.terminate()
         onClose?()
     }
 }

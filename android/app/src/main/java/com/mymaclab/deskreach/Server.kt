@@ -1,0 +1,245 @@
+package com.mymaclab.deskreach
+
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.os.Bundle
+import android.os.Looper
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.Surface
+import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.nio.ByteBuffer
+import kotlin.concurrent.thread
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Runs as the adb shell user, started by the Mac:
+ *   adb shell CLASSPATH=<apk> app_process / com.mymaclab.deskreach.Server
+ * The shell user may record the screen and inject input directly, so there is no screen-sharing
+ * prompt and no accessibility service: touches, scrolling and keys enter Android like a real device's.
+ *
+ * Serves one Mac on localhost:[PORT] (reached through `adb forward`), then exits.
+ * Wire protocol (big-endian; must match mac/Sources/DeskReach/Protocol.swift):
+ *   handshake: Mac sends "DRK1" + 6 bytes (ignored), phone answers "DRK1" + 0.
+ *   phone → Mac: type u8 (1 config, 2 frame, 3 keyframe), pts i64, length u32, payload.
+ *     config payload: width u16, height u16, then SPS/PPS.
+ *   Mac → phone: 1 touch(action u8, x f32, y f32), 2 key(u8), 3 text(u16 len, utf8),
+ *     4 scroll(x, y, dx, dy f32), 5 request keyframe. Coordinates are 0..1 of the screen.
+ */
+class Server private constructor() {
+    companion object {
+        const val PORT = 27184
+        const val MAX_SIDE = 1920 // HD: the long side of the stream, in pixels
+        private val MAGIC = "DRK1".toByteArray()
+
+        @JvmStatic
+        fun main(args: Array<String>) {
+            Looper.prepareMainLooper() // virtual displays expect a looper on the creating thread
+            try {
+                Server().run()
+            } catch (e: Throwable) {
+                System.err.println("DeskReach server: $e")
+                e.printStackTrace()
+            }
+            System.exit(0)
+        }
+    }
+
+    data class Screen(val w: Int, val h: Int, val dpi: Int)
+
+    @Volatile private var screen = readScreen()
+    @Volatile private var encoder: MediaCodec? = null
+    private val input = Input()
+
+    private fun run() {
+        ServerSocket(PORT, 1, InetAddress.getLoopbackAddress()).use { ss ->
+            ss.soTimeout = 20_000 // no Mac within 20 s: give up
+            val sock = ss.accept()
+            sock.tcpNoDelay = true
+            val inp = DataInputStream(BufferedInputStream(sock.getInputStream()))
+            val out = DataOutputStream(sock.getOutputStream())
+            val hello = ByteArray(10)
+            inp.readFully(hello)
+            if (!hello.copyOfRange(0, 4).contentEquals(MAGIC)) return
+            out.write(MAGIC + byteArrayOf(0))
+            input.key(KeyEvent.KEYCODE_WAKEUP)
+            thread(name = "control", isDaemon = true) {
+                try { controlLoop(inp) } catch (_: IOException) {}
+                runCatching { sock.close() }
+            }
+            try {
+                while (!sock.isClosed) stream(out)
+            } catch (_: IOException) {}
+        }
+    }
+
+    /** The default display's current size and density, read through the hidden DisplayManagerGlobal. */
+    private fun readScreen(): Screen {
+        val g = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val info = g.getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
+            .invoke(g.getMethod("getInstance").invoke(null), 0)!!
+        val c = info.javaClass
+        return Screen(c.getField("logicalWidth").getInt(info), c.getField("logicalHeight").getInt(info),
+            c.getField("logicalDensityDpi").getInt(info))
+    }
+
+    /** One encoder run: until the Mac leaves or the screen rotates (then the next run sends a new config). */
+    private fun stream(out: DataOutputStream) {
+        val s = readScreen()
+        screen = s
+        val scale = minOf(1f, MAX_SIDE.toFloat() / max(s.w, s.h))
+        val w = (s.w * scale).roundToInt() / 8 * 8
+        val h = (s.h * scale).roundToInt() / 8 * 8
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 6).coerceIn(4_000_000, 16_000_000)) // ~12 Mbps at 1080p
+            setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000) // a still screen still sends frames
+            setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
+            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0) // B-frames add a frame of delay
+        }
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val surface = codec.createInputSurface()
+        codec.start()
+        // Hidden static DisplayManager.createVirtualDisplay(name, w, h, displayIdToMirror, surface): a mirror of
+        // display 0, allowed for the shell user without any consent prompt.
+        val display = DisplayManager::class.java.getMethod("createVirtualDisplay", String::class.java,
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Surface::class.java)
+            .invoke(null, "DeskReach", w, h, 0, surface) as VirtualDisplay
+        encoder = codec
+        val info = MediaCodec.BufferInfo()
+        var checked = SystemClock.uptimeMillis()
+        try {
+            while (true) {
+                val now = SystemClock.uptimeMillis()
+                if (now - checked > 250) { // rotation check, 4 times a second
+                    checked = now
+                    if (readScreen() != s) return
+                }
+                val i = codec.dequeueOutputBuffer(info, 50_000)
+                if (i < 0) continue
+                val buf = codec.getOutputBuffer(i)!!
+                val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                val type = when {
+                    config -> 1
+                    info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 -> 3
+                    else -> 2
+                }
+                val extra = if (config) 4 else 0
+                val packet = ByteBuffer.allocate(13 + extra + info.size)
+                packet.put(type.toByte()).putLong(info.presentationTimeUs).putInt(info.size + extra)
+                if (config) packet.putShort(w.toShort()).putShort(h.toShort())
+                buf.position(info.offset).limit(info.offset + info.size)
+                packet.put(buf)
+                codec.releaseOutputBuffer(i, false)
+                if (info.size > 0) out.write(packet.array()) // header and data leave in one write
+            }
+        } finally {
+            encoder = null
+            display.release()
+            runCatching { codec.stop() }
+            codec.release()
+            surface.release()
+        }
+    }
+
+    private fun controlLoop(inp: DataInputStream) {
+        while (true) {
+            val s = screen
+            when (inp.readUnsignedByte()) {
+                1 -> { val a = inp.readUnsignedByte(); val x = inp.readFloat(); val y = inp.readFloat(); input.touch(a, x * s.w, y * s.h) }
+                2 -> key(inp.readUnsignedByte())
+                3 -> { val b = ByteArray(inp.readUnsignedShort()); inp.readFully(b); input.text(String(b, Charsets.UTF_8)) }
+                4 -> {
+                    val x = inp.readFloat(); val y = inp.readFloat(); val dx = inp.readFloat(); val dy = inp.readFloat()
+                    // Android scrolls about 64 dp per wheel step; convert the Mac's travel into steps.
+                    val step = 64f * s.dpi / 160f
+                    input.scroll(x * s.w, y * s.h, -dx * s.w / step, dy * s.h / step)
+                }
+                5 -> encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+                else -> throw IOException("unknown control packet")
+            }
+        }
+    }
+
+    private fun key(k: Int) {
+        when (k) {
+            1 -> input.key(KeyEvent.KEYCODE_BACK)
+            2 -> input.key(KeyEvent.KEYCODE_HOME)
+            3 -> input.key(KeyEvent.KEYCODE_APP_SWITCH)
+            4 -> runCatching { Runtime.getRuntime().exec(arrayOf("cmd", "statusbar", "expand-notifications")) }
+            5 -> input.key(KeyEvent.KEYCODE_POWER)
+            10 -> input.key(KeyEvent.KEYCODE_DEL)
+            11 -> input.key(KeyEvent.KEYCODE_ENTER)
+        }
+    }
+}
+
+/** Injects input events through the hidden InputManager(Global).injectInputEvent. */
+class Input {
+    private val manager: Any
+    private val inject: java.lang.reflect.Method
+
+    init {
+        val cls = try { Class.forName("android.hardware.input.InputManagerGlobal") } // Android 14+
+                  catch (_: ClassNotFoundException) { android.hardware.input.InputManager::class.java }
+        manager = cls.getDeclaredMethod("getInstance").invoke(null)!!
+        inject = cls.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
+    }
+
+    private fun send(e: InputEvent) = runCatching { inject.invoke(manager, e, 0) } // 0 = async: never wait on the app
+
+    private var downAt = 0L
+    private val finger = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
+    private val mouse = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
+    private val at = arrayOf(MotionEvent.PointerCoords().apply { pressure = 1f; size = 1f })
+
+    @Synchronized fun touch(action: Int, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        if (action == 0) downAt = now
+        at[0].x = x; at[0].y = y
+        at[0].setAxisValue(MotionEvent.AXIS_VSCROLL, 0f); at[0].setAxisValue(MotionEvent.AXIS_HSCROLL, 0f)
+        val a = when (action) { 0 -> MotionEvent.ACTION_DOWN; 1 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+        val e = MotionEvent.obtain(downAt, now, a, 1, finger, at, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        send(e)
+        e.recycle()
+    }
+
+    @Synchronized fun scroll(x: Float, y: Float, h: Float, v: Float) {
+        val now = SystemClock.uptimeMillis()
+        at[0].x = x; at[0].y = y
+        at[0].setAxisValue(MotionEvent.AXIS_HSCROLL, h); at[0].setAxisValue(MotionEvent.AXIS_VSCROLL, v)
+        val e = MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, mouse, at, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0)
+        send(e)
+        e.recycle()
+    }
+
+    fun key(code: Int) {
+        val now = SystemClock.uptimeMillis()
+        for (a in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            send(KeyEvent(now, now, a, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
+        }
+    }
+
+    // shortcut: only characters on the virtual keyboard map (Latin letters, digits, symbols) can be typed;
+    // others (e.g. Urdu, emoji) are skipped. Upgrade: set the clipboard and send paste.
+    fun text(s: String) {
+        val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+        for (ch in s) map.getEvents(charArrayOf(ch))?.forEach { send(it) }
+    }
+}
