@@ -221,6 +221,22 @@ class Server private constructor() {
         run("cmd", "statusbar", if (open) "collapse" else "expand-notifications")
     }
 
+    /// Opens the app drawer like a thumb would (Home, then a swipe up), or closes it if it's open.
+    /// (KEYCODE_ALL_APPS opens it with the search box focused, so the keyboard pops up; and a swipe on an open
+    /// drawer just scrolls it.) The launcher's own dump says whether the drawer is showing.
+    private fun toggleAppDrawer() {
+        val launcher = run("cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.HOME",
+            "-a", "android.intent.action.MAIN").trim().lines().last().substringBefore("/")
+        val inFront = run("dumpsys", "activity", "activities").lineSequence()
+            .firstOrNull { "topResumedActivity" in it }?.contains(launcher) == true
+        val drawerOpen = inFront && run("dumpsys", "activity", launcher).contains("mState:AllApps")
+        if (drawerOpen) return input.key(KeyEvent.KEYCODE_BACK) // Home doesn't close it on Pixel; Back does
+        input.key(KeyEvent.KEYCODE_HOME)
+        Thread.sleep(350) // let the home screen settle
+        val s = screen
+        input.swipe(s.w / 2f, s.h * 0.75f, s.w / 2f, s.h * 0.3f, 150)
+    }
+
     private fun run(vararg cmd: String) =
         runCatching { Runtime.getRuntime().exec(cmd).inputStream.bufferedReader().readText() }.getOrDefault("")
 
@@ -229,14 +245,7 @@ class Server private constructor() {
             1 -> input.key(KeyEvent.KEYCODE_BACK)
             2 -> input.key(KeyEvent.KEYCODE_HOME)
             3 -> input.key(KeyEvent.KEYCODE_APP_SWITCH)
-            // App drawer: Home, then a swipe up, as a thumb would. (KEYCODE_ALL_APPS opens the drawer with
-            // the search box focused, so the on-screen keyboard pops up.)
-            7 -> thread(isDaemon = true) {
-                input.key(KeyEvent.KEYCODE_HOME)
-                Thread.sleep(350) // let the home screen settle
-                val s = screen
-                input.swipe(s.w / 2f, s.h * 0.75f, s.w / 2f, s.h * 0.3f, 150)
-            }
+            7 -> thread(isDaemon = true) { toggleAppDrawer() }
             4 -> thread(isDaemon = true) { toggleShade() }
             5 -> input.key(KeyEvent.KEYCODE_POWER)
             10 -> input.key(KeyEvent.KEYCODE_DEL)
