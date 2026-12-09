@@ -210,6 +210,20 @@ class Server private constructor() {
         }
     }
 
+    /// Opens the notification shade, or closes it if it's open. (KEYCODE_NOTIFICATION, pressed with the shade
+    /// open, slides on into Quick Settings instead of closing.) On the lock screen the shade window is always
+    /// visible, so there it always opens.
+    private fun toggleShade() {
+        val dump = run("dumpsys", "window")
+        val header = Regex("""Window #\d+ Window\{[^}]*NotificationShade\}""").find(dump)
+        val shade = header?.let { dump.substring(it.range.last).substringBefore("Window #") } ?: ""
+        val open = shade.contains("isVisible=true") && !dump.contains("isKeyguardShowing=true")
+        run("cmd", "statusbar", if (open) "collapse" else "expand-notifications")
+    }
+
+    private fun run(vararg cmd: String) =
+        runCatching { Runtime.getRuntime().exec(cmd).inputStream.bufferedReader().readText() }.getOrDefault("")
+
     private fun key(k: Int) {
         when (k) {
             1 -> input.key(KeyEvent.KEYCODE_BACK)
@@ -223,7 +237,7 @@ class Server private constructor() {
                 val s = screen
                 input.swipe(s.w / 2f, s.h * 0.75f, s.w / 2f, s.h * 0.3f, 150)
             }
-            4 -> input.key(KeyEvent.KEYCODE_NOTIFICATION) // toggles the shade: opens it, or closes it if open
+            4 -> thread(isDaemon = true) { toggleShade() }
             5 -> input.key(KeyEvent.KEYCODE_POWER)
             10 -> input.key(KeyEvent.KEYCODE_DEL)
             11 -> input.key(KeyEvent.KEYCODE_ENTER)
