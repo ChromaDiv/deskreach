@@ -94,13 +94,17 @@ class Server private constructor() {
             if (token != null && !MessageDigest.isEqual(hello.copyOfRange(4, 10), token)) { out.write(MAGIC + byteArrayOf(1)); return }
             out.write(MAGIC + byteArrayOf(0))
             input.key(KeyEvent.KEYCODE_WAKEUP)
+            Keyboard.on()
             thread(name = "control", isDaemon = true) {
                 try { controlLoop(inp) } catch (_: IOException) {}
                 runCatching { sock.close() }
             }
             try {
-                while (!sock.isClosed) stream(out)
-            } catch (_: IOException) {}
+                while (!sock.isClosed) stream(out) { !sock.isClosed }
+            } catch (_: IOException) {
+            } finally {
+                Keyboard.off()
+            }
         }
     }
 
@@ -115,7 +119,7 @@ class Server private constructor() {
     }
 
     /** One encoder run: until the Mac leaves or the screen rotates (then the next run sends a new config). */
-    private fun stream(out: DataOutputStream) {
+    private fun stream(out: DataOutputStream, connected: () -> Boolean) {
         val s = readScreen()
         screen = s
         val scale = minOf(1f, MAX_SIDE.toFloat() / max(s.w, s.h))
@@ -150,7 +154,9 @@ class Server private constructor() {
         var lag = 0L
         var frames = 0
         try {
-            while (true) {
+            // Checked every pass: with a still screen no frame may be written for a while, and the Mac
+            // leaving must still end the session (and give the phone its keyboard back).
+            while (connected()) {
                 val now = SystemClock.uptimeMillis()
                 if (now - checked > 250) { // rotation check, 4 times a second
                     checked = now
@@ -214,22 +220,22 @@ class Server private constructor() {
     /// open, slides on into Quick Settings instead of closing.) On the lock screen the shade window is always
     /// visible, so there it always opens.
     private fun toggleShade() {
-        val dump = run("dumpsys", "window")
+        val dump = sh("dumpsys", "window")
         val header = Regex("""Window #\d+ Window\{[^}]*NotificationShade\}""").find(dump)
         val shade = header?.let { dump.substring(it.range.last).substringBefore("Window #") } ?: ""
         val open = shade.contains("isVisible=true") && !dump.contains("isKeyguardShowing=true")
-        run("cmd", "statusbar", if (open) "collapse" else "expand-notifications")
+        sh("cmd", "statusbar", if (open) "collapse" else "expand-notifications")
     }
 
     /// Opens the app drawer like a thumb would (Home, then a swipe up), or closes it if it's open.
     /// (KEYCODE_ALL_APPS opens it with the search box focused, so the keyboard pops up; and a swipe on an open
     /// drawer just scrolls it.) The launcher's own dump says whether the drawer is showing.
     private fun toggleAppDrawer() {
-        val launcher = run("cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.HOME",
+        val launcher = sh("cmd", "package", "resolve-activity", "--brief", "-c", "android.intent.category.HOME",
             "-a", "android.intent.action.MAIN").trim().lines().last().substringBefore("/")
-        val inFront = run("dumpsys", "activity", "activities").lineSequence()
+        val inFront = sh("dumpsys", "activity", "activities").lineSequence()
             .firstOrNull { "topResumedActivity" in it }?.contains(launcher) == true
-        val drawerOpen = inFront && run("dumpsys", "activity", launcher).contains("mState:AllApps")
+        val drawerOpen = inFront && sh("dumpsys", "activity", launcher).contains("mState:AllApps")
         if (drawerOpen) return input.key(KeyEvent.KEYCODE_BACK) // Home doesn't close it on Pixel; Back does
         input.key(KeyEvent.KEYCODE_HOME)
         Thread.sleep(350) // let the home screen settle
@@ -237,8 +243,6 @@ class Server private constructor() {
         input.swipe(s.w / 2f, s.h * 0.75f, s.w / 2f, s.h * 0.3f, 150)
     }
 
-    private fun run(vararg cmd: String) =
-        runCatching { Runtime.getRuntime().exec(cmd).inputStream.bufferedReader().readText() }.getOrDefault("")
 
     private fun key(k: Int) {
         when (k) {
@@ -248,9 +252,34 @@ class Server private constructor() {
             7 -> thread(isDaemon = true) { toggleAppDrawer() }
             4 -> thread(isDaemon = true) { toggleShade() }
             5 -> input.key(KeyEvent.KEYCODE_POWER)
-            10 -> input.key(KeyEvent.KEYCODE_DEL)
-            11 -> input.key(KeyEvent.KEYCODE_ENTER)
+            10 -> input.typeKey(KeyEvent.KEYCODE_DEL)
+            11 -> input.typeKey(KeyEvent.KEYCODE_ENTER)
         }
+    }
+}
+
+private fun sh(vararg cmd: String) =
+    runCatching { Runtime.getRuntime().exec(cmd).inputStream.bufferedReader().readText() }.getOrDefault("")
+
+/**
+ * While a Mac is connected, DeskReach's invisible keyboard ([DeskReachIME]) replaces the phone's own, so
+ * tapping a text box doesn't pop up a keyboard on the phone. The phone's keyboard is saved to a file first
+ * and put back when the Mac leaves; the file also covers a server that was killed before it could restore.
+ */
+object Keyboard {
+    private const val ID = "com.mymaclab.deskreach/.DeskReachIME"
+    private const val SAVED = "/data/local/tmp/deskreach-ime"
+
+    fun on() {
+        val now = sh("settings", "get", "secure", "default_input_method").trim()
+        if (now.isNotEmpty() && now != "null" && now != ID) java.io.File(SAVED).writeText(now)
+        sh("ime", "enable", ID)
+        sh("ime", "set", ID)
+    }
+
+    fun off() {
+        val prev = runCatching { java.io.File(SAVED).readText().trim() }.getOrDefault("")
+        if (prev.isNotEmpty()) sh("ime", "set", prev)
     }
 }
 
@@ -310,10 +339,33 @@ class Input {
         }
     }
 
-    // shortcut: only characters on the virtual keyboard map (Latin letters, digits, symbols) can be typed;
-    // others (e.g. Urdu, emoji) are skipped. Upgrade: set the clipboard and send paste.
+    // Typing goes through DeskReach's keyboard (any text, in order with delete/enter); without it, characters
+    // on the virtual keyboard map are sent as key presses (others, e.g. Urdu, are then skipped).
+    private var ime: java.io.DataOutputStream? = null
+
+    private fun toIme(write: (java.io.DataOutputStream) -> Unit): Boolean = synchronized(this) {
+        repeat(2) { // a second try on a fresh socket, in case the keyboard restarted
+            try {
+                val o = ime ?: java.io.DataOutputStream(java.net.Socket(InetAddress.getLoopbackAddress(), DeskReachIME.PORT).getOutputStream())
+                    .also { ime = it }
+                write(o)
+                o.flush()
+                return true
+            } catch (_: IOException) {
+                ime = null
+            }
+        }
+        false
+    }
+
     fun text(s: String) {
+        val b = s.toByteArray(Charsets.UTF_8)
+        if (toIme { it.writeByte(0); it.writeShort(b.size); it.write(b) }) return
         val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
         for (ch in s) map.getEvents(charArrayOf(ch))?.forEach { send(it) }
+    }
+
+    fun typeKey(code: Int) {
+        if (!toIme { it.writeByte(1); it.writeByte(code) }) key(code)
     }
 }
