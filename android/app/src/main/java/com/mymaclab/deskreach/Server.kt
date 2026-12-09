@@ -40,7 +40,8 @@ import kotlin.math.roundToInt
  *     config payload: width u16, height u16, then the parameter sets (H.264 SPS/PPS or HEVC VPS/SPS/PPS;
  *     the Mac tells the codec apart by the NAL headers).
  *   Mac → phone: 1 touch(action u8, x f32, y f32), 2 key(u8), 3 text(u16 len, utf8),
- *     4 scroll(x, y, dx, dy f32), 5 request keyframe. Coordinates are 0..1 of the screen.
+ *     4 scroll(x, y, dx, dy f32), 5 request keyframe, 6 quality(percent u8 of the full bitrate).
+ *     Coordinates are 0..1 of the screen.
  */
 class Server private constructor() {
     companion object {
@@ -72,6 +73,8 @@ class Server private constructor() {
 
     @Volatile private var screen = readScreen()
     @Volatile private var encoder: MediaCodec? = null
+    @Volatile private var fullBitrate = 0
+    @Volatile private var quality = 100 // percent of fullBitrate, set by the Mac as the network allows
     private val input = Input()
 
     private fun run() {
@@ -121,7 +124,8 @@ class Server private constructor() {
         val format = MediaFormat.createVideoFormat(MIME, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             // 864x1920: ~6.6 Mbps HEVC, about the quality of ~10 Mbps H.264
-            setInteger(MediaFormat.KEY_BIT_RATE, (w * h * (if (HEVC) 4 else 6)).coerceIn(4_000_000, 16_000_000))
+            fullBitrate = (w * h * (if (HEVC) 4 else 6)).coerceIn(4_000_000, 16_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, fullBitrate * quality / 100)
             setInteger(MediaFormat.KEY_FRAME_RATE, 60)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000) // a still screen still sends frames
@@ -195,6 +199,10 @@ class Server private constructor() {
                     input.scroll(x * s.w, y * s.h, -dx * s.w / step, dy * s.h / step)
                 }
                 5 -> encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+                6 -> { // quality: changes the bitrate on the fly, no encoder restart
+                    quality = inp.readUnsignedByte().coerceIn(10, 100)
+                    encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, fullBitrate * quality / 100) })
+                }
                 else -> throw IOException("unknown control packet")
             }
         }

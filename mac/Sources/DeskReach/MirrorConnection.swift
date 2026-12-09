@@ -11,7 +11,7 @@ final class MirrorConnection {
     private let code: [UInt8]
     private(set) var started = false
     private var finished = false
-    var onPacket: ((Wire.In, Data) -> Void)? // called on the network queue
+    var onPacket: ((Wire.In, Int64, Data) -> Void)? // type, capture time (µs, phone clock), payload; on the network queue
     var onEnd: ((End) -> Void)? // called on the main thread
 
     init(endpoint: NWEndpoint, code: String) {
@@ -58,10 +58,11 @@ final class MirrorConnection {
     private func readPacket() {
         read(13) { [weak self] h in
             guard let self, let type = Wire.In(rawValue: h[0]) else { self?.end(.ended(started: true, "Unknown data from the phone.")); return }
+            let pts = h[1...8].reduce(Int64(0)) { $0 << 8 | Int64($1) }
             let len = Int(h[9]) << 24 | Int(h[10]) << 16 | Int(h[11]) << 8 | Int(h[12])
             guard len > 0, len < 16 << 20 else { return self.end(.ended(started: true, "Bad packet from the phone.")) }
             self.read(len) { [weak self] body in
-                self?.onPacket?(type, body)
+                self?.onPacket?(type, pts, body)
                 self?.readPacket()
             }
         }

@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import Network
 
 /// A phone-shaped window showing one phone. The strip at the top drags the window, so the
@@ -97,7 +98,15 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         guard window.isVisible, let endpoint else { return }
         if server?.isRunning != true { server = DeviceFinder.startServer(device.serial, token: token) }
         let c = MirrorConnection(endpoint: endpoint, code: token ?? "000000")
-        c.onPacket = { [weak self] t, p in self?.video.handle(t, p) }
+        let rate = RateControl()
+        c.onPacket = { [weak self, weak c] t, pts, p in
+            self?.video.handle(t, p)
+            // Keyframes are big by nature; judging the network by them would cut quality for nothing.
+            if t == .frame, let q = rate.frame(ptsMicros: pts, now: CACurrentMediaTime()) {
+                c?.send(Out.quality(q))
+                if ProcessInfo.processInfo.environment["DR_DEBUG"] == "1" { FileHandle.standardError.write(Data("quality \(q)%\n".utf8)) }
+            }
+        }
         c.onEnd = { [weak self] end in
             guard let self else { return }
             if case .ended(true, _) = end {
