@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">DeskReach</string>
+    <string name="a11y_desc">Lets your Mac tap, swipe and type on this phone while DeskReach is showing its screen. It reads only the text box you are typing into, and stores nothing.</string>
+</resources>

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Builds mac/build/DeskReach.app (ad-hoc signed, runs on this Mac).
+set -e
+cd "$(dirname "$0")"
+swift build -c release
+.build/release/DeskReach --selftest
+APP=build/DeskReach.app
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS"
+cp .build/release/DeskReach "$APP/Contents/MacOS/"
+cp Info.plist "$APP/Contents/"
+codesign --force --sign - "$APP"
+echo "built $APP"
