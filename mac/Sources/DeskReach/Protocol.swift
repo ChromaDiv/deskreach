@@ -5,8 +5,8 @@ import Foundation
 ///
 /// Handshake: Mac sends "DRK1" + 6-byte pairing code; phone answers "DRK1" + status (0 ok, 1 wrong code).
 /// Phone → Mac packets: type u8, pts i64 (µs), length u32, payload.
-///   1 config: width u16, height u16, then H.264 SPS/PPS (Annex-B)
-///   2 frame, 3 keyframe: one H.264 access unit (Annex-B)
+///   1 config: width u16, height u16, then parameter sets (Annex-B): H.264 SPS/PPS or HEVC VPS/SPS/PPS
+///   2 frame, 3 keyframe: one access unit (Annex-B)
 /// Mac → phone: see `Out`.
 enum Wire {
     static let port: UInt16 = 27183
@@ -55,33 +55,51 @@ func nalUnits(_ d: Data) -> [Data] {
     }
 }
 
-/// NAL units → AVCC (4-byte length prefixes), as VideoToolbox wants. Drops SPS, PPS and AUD.
-func avcc(_ nals: [Data]) -> Data {
+/// HEVC parameter sets start with a VPS (NAL type 32); H.264 ones with an SPS (type 7).
+func isHEVC(_ nals: [Data]) -> Bool { nals.first.map { !$0.isEmpty && ($0[$0.startIndex] >> 1) & 0x3F == 32 } ?? false }
+
+private func nalType(_ n: Data, hevc: Bool) -> UInt8 { hevc ? (n[n.startIndex] >> 1) & 0x3F : n[n.startIndex] & 0x1F }
+
+/// NAL units → length-prefixed (4 bytes) form, as VideoToolbox wants. Drops parameter sets and access unit delimiters.
+func avcc(_ nals: [Data], hevc: Bool = false) -> Data {
+    let skip: Set<UInt8> = hevc ? [32, 33, 34, 35] : [7, 8, 9]
     var out = Data()
-    for n in nals where !n.isEmpty && ![7, 8, 9].contains(n[n.startIndex] & 0x1F) {
+    for n in nals where !n.isEmpty && !skip.contains(nalType(n, hevc: hevc)) {
         withUnsafeBytes(of: UInt32(n.count).bigEndian) { out.append(contentsOf: $0) }
         out.append(n)
     }
     return out
 }
 
-func h264Format(_ nals: [Data]) -> CMVideoFormatDescription? {
-    guard let sps = nals.first(where: { !$0.isEmpty && $0[$0.startIndex] & 0x1F == 7 }),
-          let pps = nals.first(where: { !$0.isEmpty && $0[$0.startIndex] & 0x1F == 8 }) else { return nil }
-    let s = [UInt8](sps), p = [UInt8](pps)
+/// The format description for a config packet's parameter sets (H.264 SPS+PPS, or HEVC VPS+SPS+PPS).
+func videoFormat(_ nals: [Data]) -> CMVideoFormatDescription? {
+    let hevc = isHEVC(nals)
+    let wanted: [UInt8] = hevc ? [32, 33, 34] : [7, 8]
+    let sets = wanted.compactMap { t in nals.first { !$0.isEmpty && nalType($0, hevc: hevc) == t }.map { [UInt8]($0) } }
+    guard sets.count == wanted.count else { return nil }
     var fmt: CMVideoFormatDescription?
-    s.withUnsafeBufferPointer { sp in
-        p.withUnsafeBufferPointer { pp in
-            let ptrs = [sp.baseAddress!, pp.baseAddress!]
-            _ = CMVideoFormatDescriptionCreateFromH264ParameterSets(
-                allocator: nil, parameterSetCount: 2, parameterSetPointers: ptrs,
-                parameterSetSizes: [s.count, p.count], nalUnitHeaderLength: 4, formatDescriptionOut: &fmt)
+    // Pointers stay valid only inside the closures, so build them by nesting.
+    func with(_ i: Int, _ ptrs: [UnsafePointer<UInt8>]) {
+        if i == sets.count {
+            let sizes = sets.map(\.count)
+            if hevc {
+                _ = CMVideoFormatDescriptionCreateFromHEVCParameterSets(
+                    allocator: nil, parameterSetCount: sets.count, parameterSetPointers: ptrs, parameterSetSizes: sizes,
+                    nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &fmt)
+            } else {
+                _ = CMVideoFormatDescriptionCreateFromH264ParameterSets(
+                    allocator: nil, parameterSetCount: sets.count, parameterSetPointers: ptrs, parameterSetSizes: sizes,
+                    nalUnitHeaderLength: 4, formatDescriptionOut: &fmt)
+            }
+            return
         }
+        sets[i].withUnsafeBufferPointer { with(i + 1, ptrs + [$0.baseAddress!]) }
     }
+    with(0, [])
     return fmt
 }
 
-/// One AVCC access unit → a sample buffer marked "show now" (no clock, no buffering).
+/// One access unit (length-prefixed) → a sample buffer for VideoToolbox.
 func sampleBuffer(_ data: Data, _ format: CMVideoFormatDescription) -> CMSampleBuffer? {
     var block: CMBlockBuffer?
     let n = data.count
@@ -95,11 +113,6 @@ func sampleBuffer(_ data: Data, _ format: CMVideoFormatDescription) -> CMSampleB
     CMSampleBufferCreateReady(allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: 1,
                               sampleTimingEntryCount: 0, sampleTimingArray: nil, sampleSizeEntryCount: 1,
                               sampleSizeArray: &size, sampleBufferOut: &sb)
-    if let sb, let atts = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: true) {
-        let dict = unsafeBitCast(CFArrayGetValueAtIndex(atts, 0), to: CFMutableDictionary.self)
-        CFDictionarySetValue(dict, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                             Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
-    }
     return sb
 }
 
@@ -109,9 +122,14 @@ func selfTest() {
     let nals = nalUnits(stream)
     precondition(nals.map { [UInt8]($0) } == [[0x67, 1, 2], [0x68, 3], [0x65, 9, 9, 9]], "nalUnits")
     precondition([UInt8](avcc(nals)) == [0, 0, 0, 4, 0x65, 9, 9, 9], "avcc")
-    // A real 320x240 SPS/PPS (made with ffmpeg h264_videotoolbox).
-    precondition(h264Format(nalUnits(Data([0, 0, 0, 1, 0x27, 0x64, 0x00, 0x0D, 0xAC, 0x56, 0x81, 0x41, 0xF9,
-                                           0, 0, 0, 1, 0x28, 0xEE, 0x3C, 0xB0]))) != nil, "h264Format")
+    // Real 320x240 parameter sets (made with ffmpeg h264_videotoolbox / hevc_videotoolbox).
+    precondition(videoFormat(nalUnits(Data([0, 0, 0, 1, 0x27, 0x64, 0x00, 0x0D, 0xAC, 0x56, 0x81, 0x41, 0xF9,
+                                           0, 0, 0, 1, 0x28, 0xEE, 0x3C, 0xB0]))) != nil, "H.264 format")
+    let hevcSets = nalUnits(Data([0x00, 0x00, 0x00, 0x01, 0x40, 0x01, 0x0C, 0x01, 0xFF, 0xFF, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0xB0, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x3C, 0x17, 0x02, 0x40,
+        0x00, 0x00, 0x00, 0x01, 0x42, 0x01, 0x01, 0x01, 0x60, 0x00, 0x00, 0x03, 0x00, 0xB0, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x3C, 0xA0, 0x0A, 0x08, 0x0F, 0x16, 0x20, 0x5E, 0xE4, 0x59, 0x14, 0xBF, 0xF2, 0xE7, 0xF1, 0x3F, 0xAC, 0x05, 0xA8, 0x10, 0x10, 0x10, 0x04,
+        0x00, 0x00, 0x00, 0x01, 0x44, 0x01, 0xC0, 0x72, 0xF0, 0x53, 0x24]))
+    precondition(isHEVC(hevcSets) && videoFormat(hevcSets) != nil, "HEVC format")
+    precondition([UInt8](avcc([Data([0x40, 1]), Data([0x26, 1, 7])], hevc: true)) == [0, 0, 0, 3, 0x26, 1, 7], "HEVC avcc")
     precondition([UInt8](Out.touch(.down, 0.5, 1)) == [1, 0, 0x3F, 0, 0, 0, 0x3F, 0x80, 0, 0], "touch")
     precondition([UInt8](Out.text("hé")) == [3, 0, 3, 0x68, 0xC3, 0xA9], "text")
     print("selftest ok")

@@ -37,14 +37,22 @@ import kotlin.math.roundToInt
  *   handshake: Mac sends "DRK1" + 6-byte token, phone answers "DRK1" + 0 (ok) or 1 (wrong token).
  *     Without DR_TOKEN the server listens on localhost only and the token is ignored.
  *   phone → Mac: type u8 (1 config, 2 frame, 3 keyframe), pts i64, length u32, payload.
- *     config payload: width u16, height u16, then SPS/PPS.
+ *     config payload: width u16, height u16, then the parameter sets (H.264 SPS/PPS or HEVC VPS/SPS/PPS;
+ *     the Mac tells the codec apart by the NAL headers).
  *   Mac → phone: 1 touch(action u8, x f32, y f32), 2 key(u8), 3 text(u16 len, utf8),
  *     4 scroll(x, y, dx, dy f32), 5 request keyframe. Coordinates are 0..1 of the screen.
  */
 class Server private constructor() {
     companion object {
         const val PORT = 27184
-        const val MAX_SIDE = 1920 // HD: the long side of the stream, in pixels
+        // HEVC carries the same picture in ~40% fewer bits: less Wi-Fi airtime per frame, so fewer delay spikes.
+        // (Measured on a Pixel 8: full 1080x2400 made Wi-Fi spikes worse, so the size stays at 1920.)
+        // DR_CODEC=avc forces H.264 (for testing).
+        private val HEVC = System.getenv("DR_CODEC") != "avc" &&
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+                .any { it.isEncoder && it.supportedTypes.contains(MediaFormat.MIMETYPE_VIDEO_HEVC) }
+        private val MIME = if (HEVC) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        const val MAX_SIDE = 1920 // long side of the stream, in pixels
         private val MAGIC = "DRK1".toByteArray()
 
         @JvmStatic
@@ -110,16 +118,17 @@ class Server private constructor() {
         val scale = minOf(1f, MAX_SIDE.toFloat() / max(s.w, s.h))
         val w = (s.w * scale).roundToInt() / 8 * 8
         val h = (s.h * scale).roundToInt() / 8 * 8
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+        val format = MediaFormat.createVideoFormat(MIME, w, h).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 6).coerceIn(4_000_000, 16_000_000)) // ~12 Mbps at 1080p
+            // 864x1920: ~6.6 Mbps HEVC, about the quality of ~10 Mbps H.264
+            setInteger(MediaFormat.KEY_BIT_RATE, (w * h * (if (HEVC) 4 else 6)).coerceIn(4_000_000, 16_000_000))
             setInteger(MediaFormat.KEY_FRAME_RATE, 60)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000) // a still screen still sends frames
             setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
             setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0) // B-frames add a frame of delay
         }
-        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        val codec = MediaCodec.createEncoderByType(MIME)
         codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         val surface = codec.createInputSurface()
         codec.start()

@@ -6,11 +6,13 @@ final class MirrorConnection {
     enum End { case ended(started: Bool, String) }
 
     private let conn: NWConnection
+    // Video is read and decoded here, off the main thread, so window drags and menus never delay a frame.
+    private let queue = DispatchQueue(label: "deskreach.video", qos: .userInteractive)
     private let code: [UInt8]
     private(set) var started = false
     private var finished = false
-    var onPacket: ((Wire.In, Data) -> Void)?
-    var onEnd: ((End) -> Void)?
+    var onPacket: ((Wire.In, Data) -> Void)? // called on the network queue
+    var onEnd: ((End) -> Void)? // called on the main thread
 
     init(endpoint: NWEndpoint, code: String) {
         let tcp = NWProtocolTCP.Options()
@@ -29,7 +31,7 @@ final class MirrorConnection {
             default: break
             }
         }
-        conn.start(queue: .main)
+        conn.start(queue: queue)
     }
 
     func send(_ d: Data) {
@@ -79,6 +81,6 @@ final class MirrorConnection {
         guard !finished else { return }
         finished = true
         conn.cancel()
-        onEnd?(e)
+        DispatchQueue.main.async { self.onEnd?(e) }
     }
 }

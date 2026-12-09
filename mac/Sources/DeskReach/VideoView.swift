@@ -1,50 +1,100 @@
 import AppKit
 import AVFoundation
+import os
 
-/// Shows the phone screen (hardware H.264 decode via AVSampleBufferDisplayLayer) and turns
-/// mouse, trackpad and keyboard input into touches and keys for the phone.
+/// Shows the phone screen and turns mouse, trackpad and keyboard input into touches and keys for the phone.
+///
+/// Video path, built for the least delay: packets are decoded in hardware on the network queue as they
+/// arrive, and the newest decoded frame goes straight into a layer. If frames arrive in a burst, only the
+/// newest is shown; older ones are never queued for display.
 final class VideoView: NSView {
-    private let display = AVSampleBufferDisplayLayer()
+    private let screen = CALayer()
+    private let decoder = Decoder()
+    // Network queue only:
     private var format: CMVideoFormatDescription?
+    private var hevc = false
+    private var waitingForKeyframe = false
+    private static let debug = ProcessInfo.processInfo.environment["DR_DEBUG"] == "1"
+    private var decodeTime = 0.0, decoded = 0
+    // Handed from the network queue to the main thread:
+    private let lock = OSAllocatedUnfairLock()
+    private var latest: CVPixelBuffer?
+    private var drawPending = false
+    // Main thread only:
     private(set) var videoSize = CGSize(width: 1080, height: 2400)
+    private var shown: CVPixelBuffer? // kept alive while on screen, so its buffer isn't reused mid-display
     var send: ((Data) -> Void)?
     var onVideoSize: ((CGSize) -> Void)?
     var onFirstFrame: (() -> Void)?
-    private var shownFrame = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer = CALayer()
         layer?.backgroundColor = NSColor.black.cgColor
-        display.videoGravity = .resizeAspect
-        display.frame = bounds
-        display.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-        layer?.addSublayer(display)
+        screen.contentsGravity = .resizeAspect
+        screen.frame = bounds
+        screen.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        layer?.addSublayer(screen)
+        decoder.onFrame = { [weak self] in self?.present($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     // MARK: Video
 
+    /// Called on the connection's network queue.
     func handle(_ type: Wire.In, _ p: Data) {
         switch type {
         case .config:
             guard p.count > 4 else { return }
             let size = CGSize(width: Int(p[0]) << 8 | Int(p[1]), height: Int(p[2]) << 8 | Int(p[3]))
-            format = h264Format(nalUnits(p.dropFirst(4)))
-            display.sampleBufferRenderer.flush()
-            if size != videoSize { videoSize = size; onVideoSize?(size) }
+            let nals = nalUnits(p.dropFirst(4))
+            hevc = isHEVC(nals)
+            format = videoFormat(nals)
+            if let format { decoder.configure(format) }
+            waitingForKeyframe = false
+            DispatchQueue.main.async {
+                if size != self.videoSize { self.videoSize = size; self.onVideoSize?(size) }
+            }
         case .frame, .keyframe:
             guard let format else { return }
-            if display.sampleBufferRenderer.status == .failed {
-                display.sampleBufferRenderer.flush()
-                send?(Out.keyframe)
-                return
+            if waitingForKeyframe && type != .keyframe { return }
+            waitingForKeyframe = false
+            guard let sb = sampleBuffer(avcc(nalUnits(p), hevc: hevc), format) else { return }
+            let t0 = CACurrentMediaTime()
+            let ok = decoder.decode(sb)
+            if Self.debug { // DR_DEBUG=1: average decode time, printed every 120 frames
+                decodeTime += CACurrentMediaTime() - t0; decoded += 1
+                if decoded == 120 { FileHandle.standardError.write(Data("decode \(hevc ? "HEVC" : "H.264") \(Int(decodeTime / 120 * 1000 * 10) / 10) ms\n".utf8)); decodeTime = 0; decoded = 0 }
             }
-            guard let sb = sampleBuffer(avcc(nalUnits(p)), format) else { return }
-            display.sampleBufferRenderer.enqueue(sb)
-            if !shownFrame { shownFrame = true; onFirstFrame?() }
+            if !ok { // e.g. the Mac slept: start over from a keyframe
+                decoder.configure(format)
+                waitingForKeyframe = true
+                send?(Out.keyframe)
+            }
+        }
+    }
+
+    /// Called on the network queue for every decoded frame.
+    private func present(_ frame: CVPixelBuffer) {
+        let schedule = lock.withLock {
+            latest = frame
+            defer { drawPending = true }
+            return !drawPending
+        }
+        guard schedule else { return } // a draw is already on its way; it will pick up this newer frame
+        DispatchQueue.main.async {
+            guard let frame = self.lock.withLock({ () -> CVPixelBuffer? in
+                defer { self.latest = nil; self.drawPending = false }
+                return self.latest
+            }), let surface = CVPixelBufferGetIOSurface(frame)?.takeUnretainedValue() else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.screen.contents = surface
+            CATransaction.commit()
+            if self.shown == nil { self.onFirstFrame?() }
+            self.shown = frame
         }
     }
 
