@@ -215,7 +215,14 @@ class Server private constructor() {
             1 -> input.key(KeyEvent.KEYCODE_BACK)
             2 -> input.key(KeyEvent.KEYCODE_HOME)
             3 -> input.key(KeyEvent.KEYCODE_APP_SWITCH)
-            7 -> input.key(KeyEvent.KEYCODE_ALL_APPS) // the app drawer
+            // App drawer: Home, then a swipe up, as a thumb would. (KEYCODE_ALL_APPS opens the drawer with
+            // the search box focused, so the on-screen keyboard pops up.)
+            7 -> thread(isDaemon = true) {
+                input.key(KeyEvent.KEYCODE_HOME)
+                Thread.sleep(350) // let the home screen settle
+                val s = screen
+                input.swipe(s.w / 2f, s.h * 0.75f, s.w / 2f, s.h * 0.3f, 150)
+            }
             4 -> input.key(KeyEvent.KEYCODE_NOTIFICATION) // toggles the shade: opens it, or closes it if open
             5 -> input.key(KeyEvent.KEYCODE_POWER)
             10 -> input.key(KeyEvent.KEYCODE_DEL)
@@ -252,6 +259,16 @@ class Input {
         val e = MotionEvent.obtain(downAt, now, a, 1, finger, at, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
         send(e)
         e.recycle()
+    }
+
+    fun swipe(x0: Float, y0: Float, x1: Float, y1: Float, ms: Long) {
+        val steps = 10
+        touch(0, x0, y0)
+        for (i in 1..steps) {
+            Thread.sleep(ms / steps)
+            touch(2, x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+        }
+        touch(1, x1, y1)
     }
 
     @Synchronized fun scroll(x: Float, y: Float, h: Float, v: Float) {
