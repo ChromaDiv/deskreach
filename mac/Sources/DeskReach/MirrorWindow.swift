@@ -70,7 +70,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
                 DispatchQueue.main.async {
                     guard let port else { return self.say("Couldn't reach the phone over the cable. Unplug it, plug it back in and allow USB debugging.") }
                     self.endpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
-                    self.attempt(code: "000000", deadline: Date().addingTimeInterval(45))
+                    self.attempt(code: "000000", deadline: .distantFuture) // wait while the phone owner starts sharing
                 }
             }
         }

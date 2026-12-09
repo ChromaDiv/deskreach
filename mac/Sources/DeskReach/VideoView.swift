@@ -66,8 +66,8 @@ final class VideoView: NSView {
     override func rightMouseDown(with e: NSEvent) { send?(Out.key(.back)) }
 
     override func scrollWheel(with e: NSEvent) {
-        // Momentum events are skipped: the phone flings on its own from the finger's last speed.
-        guard e.momentumPhase.isEmpty else { return }
+        // Momentum events are sent too: the finger keeps gliding as the Mac's scroll does, so pages
+        // coast to a stop instead of halting when the fingers leave the trackpad.
         let r = picture, (x, y) = point(e)
         let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 40 // a mouse wheel reports lines, not points
         send?(Out.scroll(x, y, Float(e.scrollingDeltaX * k / r.width), Float(e.scrollingDeltaY * k / r.height)))

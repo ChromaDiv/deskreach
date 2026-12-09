@@ -103,8 +103,18 @@ class ControlService : AccessibilityService() {
 
     fun scroll(x: Float, y: Float, dx: Float, dy: Float) = main.post {
         val m = screen(1f, 1f)
-        val at = scrollAt ?: screen(x, y).also { scrollAt = it; down(it) }
-        val p = PointF((at.x + dx * m.x).coerceIn(0f, m.x), (at.y + dy * m.y).coerceIn(0f, m.y))
+        var at = scrollAt ?: screen(x, y).also { scrollAt = it; down(it) }
+        var p = PointF(at.x + dx * m.x, at.y + dy * m.y)
+        // A long scroll runs the finger off the screen: lift it and grab again on the side it is
+        // moving away from, the way a person swipes repeatedly.
+        if (p.x !in m.x * 0.05f..m.x * 0.95f || p.y !in m.y * 0.05f..m.y * 0.95f) {
+            up(at)
+            at = PointF(
+                if (dx > 0) m.x * 0.2f else if (dx < 0) m.x * 0.8f else at.x.coerceIn(m.x * 0.2f, m.x * 0.8f),
+                if (dy > 0) m.y * 0.2f else if (dy < 0) m.y * 0.8f else at.y.coerceIn(m.y * 0.2f, m.y * 0.8f))
+            down(at)
+            p = PointF(at.x + dx * m.x, at.y + dy * m.y)
+        }
         scrollAt = p
         moveTo(p)
         main.removeCallbacks(scrollEnd)
