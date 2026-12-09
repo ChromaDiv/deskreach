@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import Network
+import Combine
 
 /// A phone-shaped window in the style of iPhone Mirroring: the phone screen with rounded corners inside a
 /// frosted frame, with a top bar (window buttons left, Android buttons right). Frame and bar fade away when
@@ -10,7 +11,10 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     static let bar: CGFloat = 32   // top bar height
     static let edge: CGFloat = 10  // frame width at the sides and bottom
 
-    let device: Device
+    private(set) var device: Device
+    private let finder: DeviceFinder
+    private var watch: AnyCancellable?
+    private var session = 0 // bumped on every (re)connect, so callbacks from an older connection are ignored
     let window: NSWindow
     private let video = VideoView()
     private let frame = NSView()
@@ -27,8 +31,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var showingVideo = false
     var onClose: (() -> Void)?
 
-    init(device: Device) {
+    init(device: Device, finder: DeviceFinder) {
         self.device = device
+        self.finder = finder
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 820),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
@@ -147,13 +152,31 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(video)
         say("Connecting to \(device.name)…")
-        let serial = device.serial, wireless = device.wireless
+        // Cable plugged in or pulled out: move to the phone's best connection right away.
+        watch = finder.$all.sink { [weak self] list in
+            guard let self, let d = list.first(where: { $0.id == self.device.id }), d.serial != self.device.serial else { return }
+            DispatchQueue.main.async { self.connect(to: d) }
+        }
+        connect(to: device)
+    }
+
+    /// (Re)connects over `d`'s connection, dropping any current one. The last frame stays on screen meanwhile.
+    private func connect(to d: Device) {
+        guard window.isVisible else { return }
+        device = d
+        session += 1
+        conn?.close()
+        conn = nil
+        server?.terminate()
+        server = nil
+        let serial = device.serial, wireless = device.wireless, gen = session
         DispatchQueue.global().async {
             DeviceFinder.ensureInstalled(serial)
             DeviceFinder.stopServer(serial)
             // Over Wi-Fi, video goes straight from the phone to this Mac: adb's tunnel delivers it in bursts.
             let ip = wireless ? DeviceFinder.wifiIP(serial) : nil
             DispatchQueue.main.async {
+                guard gen == self.session else { return }
                 guard let ip else { return self.useTunnel() }
                 self.token = String((0..<6).map { _ in "abcdefghjkmnpqrstuvwxyz23456789".randomElement()! })
                 self.endpoint = .hostPort(host: NWEndpoint.Host(ip), port: NWEndpoint.Port(rawValue: UInt16(DeviceFinder.serverPort))!)
@@ -165,11 +188,12 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     /// Connects through `adb forward` (the cable, or when the Wi-Fi network blocks direct connections).
     private func useTunnel() {
         token = nil
-        let serial = device.serial
+        let serial = device.serial, gen = session
         DispatchQueue.global().async {
             DeviceFinder.stopServer(serial)
             let port = DeviceFinder.forward(serial)
             DispatchQueue.main.async {
+                guard gen == self.session else { return }
                 guard let port else { return self.say("Couldn't reach the phone. Check the cable or Wireless debugging, and allow debugging on the phone.") }
                 self.server = nil
                 self.endpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
@@ -181,25 +205,24 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     /// Starts the server on the phone (it serves one connection, then exits) and connects, retrying while it starts.
     private func attempt(deadline: Date) {
         guard window.isVisible, let endpoint else { return }
+        let gen = session
         if server?.isRunning != true { server = DeviceFinder.startServer(device.serial, token: token) }
         let c = MirrorConnection(endpoint: endpoint, code: token ?? "000000")
-        let rate = RateControl()
+        let rate = RateControl(), wireless = device.wireless
         c.onPacket = { [weak self, weak c] t, pts, p in
             self?.video.handle(t, p)
             // Keyframes are big by nature; judging the network by them would cut quality for nothing.
-            if t == .frame, let q = rate.frame(ptsMicros: pts, now: CACurrentMediaTime()) {
+            // Only on Wi-Fi: the cable has room for full quality, so a dip there would only cost sharpness.
+            if t == .frame, wireless, let q = rate.frame(ptsMicros: pts, now: CACurrentMediaTime()) {
                 c?.send(Out.quality(q))
                 if ProcessInfo.processInfo.environment["DR_DEBUG"] == "1" { FileHandle.standardError.write(Data("quality \(q)%\n".utf8)) }
             }
         }
         c.onEnd = { [weak self] end in
-            guard let self else { return }
-            if case .ended(true, _) = end {
-                self.say("Reconnecting…")
-                return self.attempt(deadline: Date().addingTimeInterval(15))
-            }
+            guard let self, gen == self.session else { return }
+            if case .ended(true, _) = end { return self.reconnect() }
             if Date() < deadline {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.attempt(deadline: deadline) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if gen == self.session { self.attempt(deadline: deadline) } }
             } else if self.token != nil {
                 self.useTunnel()
             } else if case .ended(_, let why) = end {
@@ -208,6 +231,18 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         }
         conn = c
         c.start()
+    }
+
+    /// The connection dropped (e.g. the cable was pulled): refresh the phone list and carry on over whatever
+    /// connection is left; if the phone is gone entirely, keep checking until it's back or the window closes.
+    private func reconnect() {
+        let gen = session
+        finder.poll { [weak self] in
+            guard let self, gen == self.session, self.window.isVisible else { return }
+            if let d = self.finder.device(self.device.id) { return self.connect(to: d) }
+            self.say("Waiting for \(self.device.name)…")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if gen == self.session { self.reconnect() } }
+        }
     }
 
     @objc private func press(_ b: NSButton) {
@@ -242,6 +277,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ n: Notification) {
         hoverTimer?.invalidate()
+        watch = nil
+        session += 1
         conn?.close()
         conn = nil
         server?.terminate()

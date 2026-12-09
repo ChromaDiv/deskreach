@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func connect(_ d: Device) {
         if let open = mirrors.first(where: { $0.device.id == d.id }) { return open.window.makeKeyAndOrderFront(nil) }
-        let c = MirrorWindowController(device: d)
+        let c = MirrorWindowController(device: d, finder: finder)
         c.onClose = { [weak self, weak c] in
             self?.mirrors.removeAll { $0 === c }
             if self?.mirrors.isEmpty == true { self?.showDevices(nil) }

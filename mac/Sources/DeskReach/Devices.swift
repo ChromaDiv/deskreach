@@ -1,18 +1,19 @@
 import Foundation
 
-/// A phone adb can reach, over the cable or over Wireless debugging.
+/// A phone, and the adb connection to use for it right now (the cable when plugged in, otherwise Wi-Fi).
 struct Device: Identifiable, Hashable {
-    let serial: String
+    let id: String     // the phone's own serial number, the same over every connection
+    let serial: String // the adb connection
     let name: String
-    var id: String { serial }
     /// Wireless-debugging serials look like "adb-XXXX._adb-tls-connect._tcp" or "192.168.1.5:5555".
     var wireless: Bool { serial.contains("._adb-tls-connect") || serial.contains(":") }
 }
 
-/// Lists phones through adb every 2 seconds, and runs the adb commands DeskReach needs.
+/// Lists phones through adb every second, one entry per phone, and runs the adb commands DeskReach needs.
 final class DeviceFinder: ObservableObject {
     @Published private(set) var all: [Device] = []
     private var timer: Timer?
+    private var hardware: [String: String] = [:] // adb connection → the phone's own serial number
     private var switched = Set<String>() // cable serials already moved to Wi-Fi this session
     private var reconnecting = false
 
@@ -24,26 +25,44 @@ final class DeviceFinder: ObservableObject {
 
     func start() {
         poll()
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.poll() }
     }
 
-    private func poll() {
-        guard let adb = Self.adb else { return }
+    func device(_ id: String) -> Device? { all.first { $0.id == id } }
+
+    /// Refreshes the list; `then` runs on the main thread once it's updated.
+    func poll(then: (() -> Void)? = nil) {
+        guard let adb = Self.adb else { then?(); return }
+        let known = hardware
         DispatchQueue.global(qos: .utility).async {
             let out = Self.run(adb, ["devices", "-l"]) ?? ""
-            let list = out.split(separator: "\n").dropFirst().compactMap { line -> Device? in
+            let raw = out.split(separator: "\n").dropFirst().compactMap { line -> (serial: String, model: String)? in
                 let f = line.split(separator: " ")
                 guard f.count >= 2, f[1] == "device" else { return nil }
                 let model = f.first { $0.hasPrefix("model:") }.map { $0.dropFirst(6).replacingOccurrences(of: "_", with: " ") }
-                return Device(serial: String(f[0]), name: model ?? String(f[0]))
+                return (String(f[0]), model ?? String(f[0]))
+            }
+            var ids = known
+            for r in raw where ids[r.serial] == nil { // which phone is behind this connection (asked once per connection)
+                let sn = Self.run(adb, ["-s", r.serial, "shell", "getprop", "ro.serialno"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                ids[r.serial] = sn.isEmpty ? r.serial : sn
             }
             DispatchQueue.main.async {
+                self.hardware.merge(ids) { $1 }
+                let links = raw.map { Device(id: ids[$0.serial]!, serial: $0.serial, name: $0.model) }
+                // One entry per phone; the cable wins when both are there.
+                var best: [String: Device] = [:], order: [String] = []
+                for l in links {
+                    if let b = best[l.id] { if b.wireless && !l.wireless { best[l.id] = l } } else { best[l.id] = l; order.append(l.id) }
+                }
+                let list = order.map { best[$0]! }
                 if self.all != list { self.all = list }
-                for d in list where !d.wireless && !self.switched.contains(d.serial) {
+                for d in links where !d.wireless && !self.switched.contains(d.serial) {
                     self.switched.insert(d.serial)
                     DispatchQueue.global(qos: .utility).async { Self.moveToWiFi(d.serial) }
                 }
-                self.reconnectKnown(except: Set(list.map(\.serial)))
+                self.reconnectKnown(except: Set(raw.map(\.serial)))
+                then?()
             }
         }
     }
