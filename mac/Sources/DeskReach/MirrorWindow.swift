@@ -51,6 +51,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             status.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor, constant: -40),
         ])
 
+        window.addTitlebarAccessoryViewController(navBar())
         video.send = { [weak self] d in self?.conn?.send(d) }
         video.onVideoSize = { [weak self] s in self?.fit(s) }
         video.onFirstFrame = { [weak self] in self?.status.isHidden = true }
@@ -123,6 +124,40 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         }
         conn = c
         c.start()
+    }
+
+    /// Android's buttons in the title bar, right side: shade toggle, Back ◁, Home ○, Recents □, app drawer.
+    private func navBar() -> NSTitlebarAccessoryViewController {
+        func button(_ symbol: String, _ label: String, _ key: Wire.Key) -> NSButton {
+            let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!, target: self, action: #selector(press(_:)))
+            b.tag = Int(key.rawValue)
+            b.isBordered = false
+            b.contentTintColor = .secondaryLabelColor
+            b.toolTip = label
+            b.setAccessibilityLabel(label)
+            b.widthAnchor.constraint(equalToConstant: 26).isActive = true
+            return b
+        }
+        let stack = NSStackView(views: [
+            button("chevron.down", "Open or close notifications", .notifications),
+            button("arrowtriangle.backward", "Back", .back),
+            button("circle", "Home", .home),
+            button("square", "Recent apps", .recents),
+            button("square.grid.3x3", "App drawer", .apps),
+        ])
+        stack.spacing = 2
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 8)
+        stack.frame = NSRect(x: 0, y: 0, width: 148, height: Self.bar)
+        let c = NSTitlebarAccessoryViewController()
+        c.view = stack
+        c.layoutAttribute = .trailing
+        return c
+    }
+
+    @objc private func press(_ b: NSButton) {
+        guard let k = Wire.Key(rawValue: UInt8(b.tag)) else { return }
+        conn?.send(Out.key(k))
+        window.makeFirstResponder(video) // keep typing going to the phone
     }
 
     private func say(_ s: String) {

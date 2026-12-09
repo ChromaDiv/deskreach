@@ -13,7 +13,7 @@ enum Wire {
     static let magic = Array("DRK1".utf8)
     enum In: UInt8 { case config = 1, frame = 2, keyframe = 3 }
     enum Touch: UInt8 { case down = 0, up = 1, move = 2 }
-    enum Key: UInt8 { case back = 1, home = 2, recents = 3, notifications = 4, lock = 5, backspace = 10, enter = 11 }
+    enum Key: UInt8 { case back = 1, home = 2, recents = 3, notifications = 4, lock = 5, apps = 7, backspace = 10, enter = 11 }
 }
 
 /// Control packets, Mac → phone. Coordinates are 0…1 of the phone screen.
@@ -117,13 +117,17 @@ func sampleBuffer(_ data: Data, _ format: CMVideoFormatDescription) -> CMSampleB
     return sb
 }
 
-/// Adapts the phone's bitrate to the network. A frame's lateness is (arrival − capture time), compared with
-/// the smallest such value lately (which absorbs the clock offset between phone and Mac). Late frames: cut
-/// the bitrate by 30% at once. Two calm seconds: raise it 10%. Called on the network queue only.
+/// Adapts the phone's bitrate to the network. A frame's lateness is (arrival − capture time) minus the
+/// smallest such value lately (which absorbs the clock offset between phone and Mac).
+///
+/// Only a *standing* delay means the network is overloaded: then even the least-late frame in a window is
+/// late, because a queue has built up. Single late frames are Wi-Fi power-save hiccups that a lower bitrate
+/// can't fix (measured on a Pixel 8: ~7% of frames 70–105 ms late, at any frame size), so they're ignored.
+/// Overloaded: cut the bitrate 30% at once. Two calm seconds: raise it 10%. Network queue only.
 final class RateControl {
     private(set) var percent = 100
     private var minNow = Double.infinity, minPrev = Double.infinity, bucketStart = 0.0 // 5 s buckets
-    private var windowStart = 0.0, worst = 0.0, calmSince = 0.0
+    private var windowStart = 0.0, leastLate = Double.infinity, calmSince = 0.0
 
     /// Feed every non-key frame; returns a new percent when it should change.
     func frame(ptsMicros: Int64, now: Double) -> Int? {
@@ -131,14 +135,14 @@ final class RateControl {
         if now - bucketStart > 5 { minPrev = minNow; minNow = .infinity; bucketStart = now }
         minNow = min(minNow, offset)
         if windowStart == 0 { windowStart = now; calmSince = now }
-        worst = max(worst, offset - min(minNow, minPrev))
-        guard now - windowStart >= 0.2 else { return nil } // judge every 200 ms
-        defer { windowStart = now; worst = 0 }
+        leastLate = min(leastLate, offset - min(minNow, minPrev))
+        guard now - windowStart >= 0.3 else { return nil } // judge every 300 ms
+        defer { windowStart = now; leastLate = .infinity }
         let old = percent
-        if worst > 70 {
+        if leastLate > 40 {
             percent = max(20, percent * 7 / 10)
             calmSince = now
-        } else if worst > 35 {
+        } else if leastLate > 15 {
             calmSince = now // not calm: hold
         } else if now - calmSince >= 2, percent < 100 {
             percent = min(100, percent + 10)
@@ -164,18 +168,23 @@ func selfTest() {
     precondition([UInt8](avcc([Data([0x40, 1]), Data([0x26, 1, 7])], hevc: true)) == [0, 0, 0, 3, 0x26, 1, 7], "HEVC avcc")
     precondition([UInt8](Out.touch(.down, 0.5, 1)) == [1, 0, 0x3F, 0, 0, 0, 0x3F, 0x80, 0, 0], "touch")
     precondition([UInt8](Out.text("hé")) == [3, 0, 3, 0x68, 0xC3, 0xA9], "text")
-    // RateControl: on-time frames keep 100%; a 150 ms late burst cuts it; calm seconds bring it back.
+    // RateControl: hiccups (every 10th frame 100 ms late) keep 100%; a standing 150 ms delay cuts it;
+    // calm seconds bring it back.
     let rc = RateControl()
-    var t = 100.0, pts: Int64 = 0
-    func feed(_ seconds: Double, late: Double) -> [Int] {
+    var t = 100.0, pts: Int64 = 0, n = 0
+    func feed(_ seconds: Double, late: Double, hiccups: Bool = false) -> [Int] {
         var changes: [Int] = []
         let end = t + seconds
-        while t < end { t += 1 / 60; pts += 16_667; if let p = rc.frame(ptsMicros: pts - Int64(late * 1_000_000), now: t + 0.5) { changes.append(p) } }
+        while t < end {
+            t += 1 / 60; pts += 16_667; n += 1
+            let l = hiccups && n % 10 == 0 ? 0.1 : late
+            if let p = rc.frame(ptsMicros: pts - Int64(l * 1_000_000), now: t + 0.5) { changes.append(p) }
+        }
         return changes
     }
     precondition(feed(3, late: 0).isEmpty, "calm stays at 100")
-    precondition(feed(0.5, late: 0.15).first == 70, "late frames cut to 70")
-    precondition(rc.percent < 70 || feed(0, late: 0).isEmpty, "keeps cutting while late")
+    precondition(feed(5, late: 0, hiccups: true).isEmpty, "hiccups don't cut quality")
+    precondition(feed(0.7, late: 0.15).first == 70, "standing delay cuts to 70")
     _ = feed(30, late: 0)
     precondition(rc.percent == 100, "recovers to 100 when calm")
     print("selftest ok")

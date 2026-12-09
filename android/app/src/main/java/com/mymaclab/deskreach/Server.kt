@@ -127,6 +127,8 @@ class Server private constructor() {
             fullBitrate = (w * h * (if (HEVC) 4 else 6)).coerceIn(4_000_000, 16_000_000)
             setInteger(MediaFormat.KEY_BIT_RATE, fullBitrate * quality / 100)
             setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+            // A 120 Hz phone otherwise sends ~90+ fps; 60 is smooth on the Mac and leaves bits for sharper frames.
+            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, 60f)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000) // a still screen still sends frames
             setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime
@@ -213,7 +215,8 @@ class Server private constructor() {
             1 -> input.key(KeyEvent.KEYCODE_BACK)
             2 -> input.key(KeyEvent.KEYCODE_HOME)
             3 -> input.key(KeyEvent.KEYCODE_APP_SWITCH)
-            4 -> runCatching { Runtime.getRuntime().exec(arrayOf("cmd", "statusbar", "expand-notifications")) }
+            7 -> input.key(KeyEvent.KEYCODE_ALL_APPS) // the app drawer
+            4 -> input.key(KeyEvent.KEYCODE_NOTIFICATION) // toggles the shade: opens it, or closes it if open
             5 -> input.key(KeyEvent.KEYCODE_POWER)
             10 -> input.key(KeyEvent.KEYCODE_DEL)
             11 -> input.key(KeyEvent.KEYCODE_ENTER)
