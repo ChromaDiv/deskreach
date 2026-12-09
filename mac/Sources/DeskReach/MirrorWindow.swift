@@ -13,7 +13,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     let device: Device
     let window: NSWindow
     private let video = VideoView()
-    private let frame = NSVisualEffectView()
+    private let frame = NSView()
+    private let frameShape = CAShapeLayer()
     private let buttons = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var conn: MirrorConnection?
@@ -44,13 +45,12 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
         let content = NSView()
         window.contentView = content
-        frame.material = .hudWindow
-        frame.blendingMode = .behindWindow
-        frame.state = .active
+        // Solid charcoal like iPhone Mirroring's frame (a see-through frame took on the wallpaper's colour).
         frame.wantsLayer = true
-        frame.layer?.masksToBounds = true
-        frame.layer?.borderWidth = 0.5
-        frame.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
+        frameShape.fillColor = NSColor(srgbRed: 0.14, green: 0.14, blue: 0.15, alpha: 1).cgColor
+        frameShape.strokeColor = NSColor(white: 0.32, alpha: 1).cgColor // faint rim, as on the real frame
+        frameShape.lineWidth = 1
+        frame.layer?.addSublayer(frameShape)
         content.addSubview(frame)
         video.layer?.masksToBounds = true
         content.addSubview(video)
@@ -63,7 +63,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
                 .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))!, target: self, action: #selector(press(_:)))
             b.tag = Int(key.rawValue)
             b.isBordered = false
-            b.contentTintColor = NSColor.white.withAlphaComponent(0.85)
+            b.contentTintColor = NSColor(white: 0.62, alpha: 1) // quiet grey, like iPhone Mirroring
             b.toolTip = label
             b.setAccessibilityLabel(label)
             b.widthAnchor.constraint(equalToConstant: 26).isActive = true
@@ -95,12 +95,28 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         let b = window.contentView!.bounds, e = Self.edge
         frame.frame = b
         video.frame = NSRect(x: e, y: e, width: b.width - 2 * e, height: b.height - e - Self.bar)
-        let radius = video.frame.width * 0.1 // phone-like screen corners
+        let radius = video.frame.width * 0.13 // phone-like screen corners
         video.layer?.cornerRadius = radius
-        frame.layer?.cornerRadius = radius + e // concentric with the screen
+        // Bottom corners concentric with the screen; top corners softer, so the window buttons sit inside them.
+        frameShape.path = roundedRect(b.insetBy(dx: 0.5, dy: 0.5), top: 24, bottom: radius + e)
+        // Traffic lights moved in from the rounded corner (AppKit puts them at x = 7, 27, 47).
+        for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            window.standardWindowButton(kind)?.setFrameOrigin(NSPoint(x: 18 + CGFloat(i) * 20, y: window.standardWindowButton(kind)?.frame.origin.y ?? 0))
+        }
         let size = buttons.fittingSize
         // Centred on the traffic lights (they sit in the top 28 pt).
-        buttons.frame = NSRect(x: b.width - size.width - 14, y: b.height - 15 - size.height / 2, width: size.width, height: size.height)
+        buttons.frame = NSRect(x: b.width - size.width - 20, y: b.height - 15 - size.height / 2, width: size.width, height: size.height)
+    }
+
+    private func roundedRect(_ r: CGRect, top: CGFloat, bottom: CGFloat) -> CGPath {
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: r.midX, y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.maxY), radius: bottom)
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY), radius: top)
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.minY), radius: top)
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY), radius: bottom)
+        p.closeSubpath()
+        return p
     }
 
     /// Shows the frame and bar while the pointer is on the top bar (or the top edge of the screen just below
