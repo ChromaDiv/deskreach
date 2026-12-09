@@ -21,6 +21,7 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -33,7 +34,8 @@ import kotlin.math.roundToInt
  *
  * Serves one Mac on localhost:[PORT] (reached through `adb forward`), then exits.
  * Wire protocol (big-endian; must match mac/Sources/DeskReach/Protocol.swift):
- *   handshake: Mac sends "DRK1" + 6 bytes (ignored), phone answers "DRK1" + 0.
+ *   handshake: Mac sends "DRK1" + 6-byte token, phone answers "DRK1" + 0 (ok) or 1 (wrong token).
+ *     Without DR_TOKEN the server listens on localhost only and the token is ignored.
  *   phone → Mac: type u8 (1 config, 2 frame, 3 keyframe), pts i64, length u32, payload.
  *     config payload: width u16, height u16, then SPS/PPS.
  *   Mac → phone: 1 touch(action u8, x f32, y f32), 2 key(u8), 3 text(u16 len, utf8),
@@ -65,7 +67,11 @@ class Server private constructor() {
     private val input = Input()
 
     private fun run() {
-        ServerSocket(PORT, 1, InetAddress.getLoopbackAddress()).use { ss ->
+        val port = System.getenv("DR_PORT")?.toIntOrNull() ?: PORT // DR_PORT: a second server for testing
+        // DR_TOKEN (6 characters, made fresh by the Mac for each start): listen on Wi-Fi too, so video goes
+        // straight to the Mac instead of through adb's tunnel, and accept only a Mac that knows the token.
+        val token = System.getenv("DR_TOKEN")?.toByteArray()?.takeIf { it.size == 6 }
+        ServerSocket(port, 1, if (token != null) null else InetAddress.getLoopbackAddress()).use { ss ->
             ss.soTimeout = 20_000 // no Mac within 20 s: give up
             val sock = ss.accept()
             sock.tcpNoDelay = true
@@ -74,6 +80,7 @@ class Server private constructor() {
             val hello = ByteArray(10)
             inp.readFully(hello)
             if (!hello.copyOfRange(0, 4).contentEquals(MAGIC)) return
+            if (token != null && !MessageDigest.isEqual(hello.copyOfRange(4, 10), token)) { out.write(MAGIC + byteArrayOf(1)); return }
             out.write(MAGIC + byteArrayOf(0))
             input.key(KeyEvent.KEYCODE_WAKEUP)
             thread(name = "control", isDaemon = true) {
@@ -124,6 +131,9 @@ class Server private constructor() {
         encoder = codec
         val info = MediaCodec.BufferInfo()
         var checked = SystemClock.uptimeMillis()
+        val debug = System.getenv("DR_DEBUG") == "1"
+        var lag = 0L
+        var frames = 0
         try {
             while (true) {
                 val now = SystemClock.uptimeMillis()
@@ -148,6 +158,10 @@ class Server private constructor() {
                 packet.put(buf)
                 codec.releaseOutputBuffer(i, false)
                 if (info.size > 0) out.write(packet.array()) // header and data leave in one write
+                if (debug && !config) { // DR_DEBUG=1: average capture-to-sent time, printed every 60 frames
+                    lag += System.nanoTime() / 1000 - info.presentationTimeUs; frames++
+                    if (frames == 60) { System.err.println("encode+send ${lag / 60 / 1000} ms"); lag = 0; frames = 0 }
+                }
             }
         } finally {
             encoder = null

@@ -13,6 +13,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var conn: MirrorConnection?
     private var endpoint: NWEndpoint?
     private var server: Process?
+    private var token: String? // set while connecting straight over Wi-Fi
     var onClose: (() -> Void)?
 
     init(device: Device) {
@@ -60,12 +61,31 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(video)
         say("Connecting to \(device.name)…")
-        let serial = device.serial
+        let serial = device.serial, wireless = device.wireless
         DispatchQueue.global().async {
             DeviceFinder.ensureInstalled(serial)
+            DeviceFinder.stopServer(serial)
+            // Over Wi-Fi, video goes straight from the phone to this Mac: adb's tunnel delivers it in bursts.
+            let ip = wireless ? DeviceFinder.wifiIP(serial) : nil
+            DispatchQueue.main.async {
+                guard let ip else { return self.useTunnel() }
+                self.token = String((0..<6).map { _ in "abcdefghjkmnpqrstuvwxyz23456789".randomElement()! })
+                self.endpoint = .hostPort(host: NWEndpoint.Host(ip), port: NWEndpoint.Port(rawValue: UInt16(DeviceFinder.serverPort))!)
+                self.attempt(deadline: Date().addingTimeInterval(6))
+            }
+        }
+    }
+
+    /// Connects through `adb forward` (the cable, or when the Wi-Fi network blocks direct connections).
+    private func useTunnel() {
+        token = nil
+        let serial = device.serial
+        DispatchQueue.global().async {
+            DeviceFinder.stopServer(serial)
             let port = DeviceFinder.forward(serial)
             DispatchQueue.main.async {
                 guard let port else { return self.say("Couldn't reach the phone. Check the cable or Wireless debugging, and allow debugging on the phone.") }
+                self.server = nil
                 self.endpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
                 self.attempt(deadline: Date().addingTimeInterval(15))
             }
@@ -75,8 +95,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     /// Starts the server on the phone (it serves one connection, then exits) and connects, retrying while it starts.
     private func attempt(deadline: Date) {
         guard window.isVisible, let endpoint else { return }
-        if server?.isRunning != true { server = DeviceFinder.startServer(device.serial) }
-        let c = MirrorConnection(endpoint: endpoint, code: "000000")
+        if server?.isRunning != true { server = DeviceFinder.startServer(device.serial, token: token) }
+        let c = MirrorConnection(endpoint: endpoint, code: token ?? "000000")
         c.onPacket = { [weak self] t, p in self?.video.handle(t, p) }
         c.onEnd = { [weak self] end in
             guard let self else { return }
@@ -86,6 +106,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             }
             if Date() < deadline {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.attempt(deadline: deadline) }
+            } else if self.token != nil {
+                self.useTunnel()
             } else if case .ended(_, let why) = end {
                 self.say("Couldn't connect: \(why)\nClose this window and try again.")
             }

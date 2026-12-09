@@ -95,15 +95,30 @@ final class DeviceFinder: ObservableObject {
     }
 
     /// Starts the DeskReach server on the phone as the shell user. It serves one connection, then exits.
-    static func startServer(_ serial: String) -> Process? {
+    /// With a token it also listens on Wi-Fi, so video can skip adb's tunnel (see Server.kt).
+    static func startServer(_ serial: String, token: String?) -> Process? {
         guard let adb else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: adb)
         p.arguments = ["-s", serial, "shell",
-                       "CLASSPATH=$(pm path \(package) | cut -d: -f2) app_process / \(package).Server"]
+                       (token.map { "DR_TOKEN=\($0) " } ?? "") + "CLASSPATH=$(pm path \(package) | cut -d: -f2) app_process / \(package).Server"]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         return (try? p.run()) != nil ? p : nil
+    }
+
+    /// Ends a server left running on the phone (it would hold the port). The [.] keeps pkill from matching its own shell.
+    static func stopServer(_ serial: String) {
+        guard let adb else { return }
+        _ = run(adb, ["-s", serial, "shell", "pkill -f 'deskreach[.]Server'"])
+    }
+
+    /// The phone's Wi-Fi address: from an "ip:port" serial, or asked over adb.
+    static func wifiIP(_ serial: String) -> String? {
+        let host = serial.split(separator: ":").first.map(String.init) ?? ""
+        if host.split(separator: ".").count == 4, host.allSatisfy({ $0.isNumber || $0 == "." }) { return host }
+        guard let adb, let out = run(adb, ["-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"]) else { return nil }
+        return out.components(separatedBy: "inet ").dropFirst().first?.split(separator: "/").first.map(String.init)
     }
 
     /// `adb pair` with a pairing address found over mDNS and the code from our QR.
