@@ -118,6 +118,10 @@ That's all. Unplug whenever you like and it keeps working over Wi‑Fi. The [use
 
 ## Keyboard shortcuts
 
+<img src="docs/images/view-menu.png" width="300" align="right" alt="DeskReach's View menu with every phone command and its shortcut">
+
+Every command is also in the **View** menu.
+
 | Shortcut | Action |
 |---|---|
 | ⌘1 | Home screen |
@@ -132,6 +136,8 @@ That's all. Unplug whenever you like and it keeps working over Wi‑Fi. The [use
 | ⌘+ / ⌘− | Zoom in / out |
 | ⌘V | Paste the Mac's clipboard onto the phone |
 | ⌘D | Devices |
+
+<br clear="right">
 
 ## How it compares
 

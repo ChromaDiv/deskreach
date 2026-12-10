@@ -112,6 +112,8 @@ There's no full screen, as on iPhone Mirroring. If macOS resizes the window itse
 
 Every command is in the **View** menu.
 
+<p align="center"><img src="images/view-menu.png" width="320" alt="DeskReach's View menu"></p>
+
 | Shortcut | Action |
 |---|---|
 | ⌘1 | Home screen |

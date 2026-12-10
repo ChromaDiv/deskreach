@@ -11,8 +11,8 @@ android {
         applicationId = "com.mymaclab.deskreach"
         minSdk = 30 // Android 11: low-latency encoder keys, IME enter action, wireless debugging
         targetSdk = 35
-        versionCode = 5 // keep in step with DeviceFinder.phoneAppVersion on the Mac
-        versionName = "0.3.1"
+        versionCode = 6 // keep in step with DeviceFinder.phoneAppVersion on the Mac
+        versionName = "0.2.0"
     }
     buildTypes {
         release {

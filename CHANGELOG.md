@@ -2,7 +2,7 @@
 
 All notable changes to DeskReach.
 
-## Unreleased
+## 0.2.0 — 2026-12-10
 
 ### New
 - **Glass design throughout.** The connection and pairing windows use Liquid Glass, with a header, glass phone cards and a live pairing status.
