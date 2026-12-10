@@ -95,6 +95,7 @@ class Server private constructor() {
             out.write(MAGIC + byteArrayOf(0))
             input.key(KeyEvent.KEYCODE_WAKEUP)
             Keyboard.on()
+            StayAwake.on()
             thread(name = "control", isDaemon = true) {
                 try { controlLoop(inp) } catch (_: IOException) {}
                 runCatching { sock.close() }
@@ -104,6 +105,7 @@ class Server private constructor() {
             } catch (_: IOException) {
             } finally {
                 Keyboard.off()
+                StayAwake.off()
                 if (PhoneDisplay.off) PhoneDisplay.set(on = true) // never leave the phone with its screen dark
             }
         }
@@ -283,6 +285,28 @@ object Keyboard {
     fun off() {
         val prev = runCatching { java.io.File(SAVED).readText().trim() }.getOrDefault("")
         if (prev.isNotEmpty()) sh("ime", "set", prev)
+    }
+}
+
+/**
+ * Keeps the phone from sleeping while a Mac is using it: its own screen timeout would otherwise run out
+ * whenever the Mac isn't sending touches (reading, resizing the window), and the mirror would go dark.
+ * The timeout is raised to 30 minutes while connected and the phone's own value put back afterwards (saved
+ * to a file first, which also covers a server that was killed before it could restore).
+ */
+object StayAwake {
+    private const val SAVED = "/data/local/tmp/deskreach-timeout"
+    private const val WHILE_MIRRORING = "1800000" // 30 minutes
+
+    fun on() {
+        val now = sh("settings", "get", "system", "screen_off_timeout").trim()
+        if (now.toLongOrNull() != null && now != WHILE_MIRRORING) java.io.File(SAVED).writeText(now)
+        sh("settings", "put", "system", "screen_off_timeout", WHILE_MIRRORING)
+    }
+
+    fun off() {
+        val prev = runCatching { java.io.File(SAVED).readText().trim() }.getOrDefault("")
+        if (prev.toLongOrNull() != null) sh("settings", "put", "system", "screen_off_timeout", prev)
     }
 }
 
