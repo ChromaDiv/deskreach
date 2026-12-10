@@ -85,7 +85,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         buttons.spacing = 8 // iPhone Mirroring spaces its bar buttons widely
         for (symbol, label, key) in [("chevron.down", "Open or close notifications", Wire.Key.notifications),
                                      ("arrowtriangle.backward", "Back", .back), ("circle", "Home", .home),
-                                     ("square", "Recent apps", .recents), ("square.grid.3x3", "App drawer", .apps)] {
+                                     ("square", "Recent apps", .recents), ("square.grid.3x3.fill", "App drawer", .apps)] {
             let b = BarButton(symbol: symbol, label: label, target: self, action: #selector(press(_:)))
             b.tag = Int(key.rawValue)
             buttons.addArrangedSubview(b)
