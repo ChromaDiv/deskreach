@@ -259,7 +259,7 @@ sealed class MirrorWindow : Window
     /// running up it. Redrawn as the window's height changes; the name hides when there isn't room for it.
     static Grid Brand(FrameworkElement above)
     {
-        const double Cut = 34; // how far the diagonal falls across the rail
+        const double Cut = 0; // how far the join falls across the rail: 0, straight across at 90°
         var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
         // No hard line at the join: along the diagonal the graphite turns into a jade glow, then settles into deep jade.
         var fill = new LinearGradientBrush
