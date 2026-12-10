@@ -68,7 +68,11 @@ sealed class MirrorWindow : Window
         nav.Children.Add(RailButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
         var power = RailButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen);
         power.VerticalAlignment = VerticalAlignment.Bottom;
-        var rail = new Grid { Width = Rail, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, TitleH + 2, 0, 8) };
+        nav.Margin = new Thickness(0, TitleH + 2, 0, 0);
+        nav.VerticalAlignment = VerticalAlignment.Top;
+        power.Margin = new Thickness(0, 0, 0, 8);
+        var rail = new Grid { Width = Rail, HorizontalAlignment = HorizontalAlignment.Left };
+        rail.Children.Add(Brand(nav));
         rail.Children.Add(nav);
         rail.Children.Add(power);
         // Pinned to the frame's top and left: the edges that grow, so the bar and rail ride them without relayout.
@@ -249,6 +253,55 @@ sealed class MirrorWindow : Window
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
         b.Click += (_, _) => a();
         return b;
+    }
+
+    /// The rail's lower part: a deep jade panel cut on a diagonal below the buttons, with "DeskReach by ChromaDiv"
+    /// running up it. Redrawn as the window's height changes; the name hides when there isn't room for it.
+    static Grid Brand(FrameworkElement above)
+    {
+        const double Cut = 34; // how far the diagonal falls across the rail
+        var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
+        var panel = new Microsoft.UI.Xaml.Shapes.Polygon
+        {
+            Fill = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0.3, 1),
+                GradientStops =
+                {
+                    new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0F, 0x5A, 0x43), Offset = 0 },
+                    new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0C, 0x3A, 0x2D), Offset = 0.45 },
+                    new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0A, 0x22, 0x1C), Offset = 1 },
+                },
+            },
+        };
+        var edge = new Microsoft.UI.Xaml.Shapes.Line { Stroke = new SolidColorBrush(jade), StrokeThickness = 1.2, Opacity = 0.85 };
+        var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        name.Children.Add(new TextBlock { Text = "DeskReach", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), CharacterSpacing = 20 });
+        name.Children.Add(new TextBlock { Text = "by ChromaDiv", FontSize = 10.5, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8F, 0xE8, 0xC6)), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) });
+        name.RenderTransform = new RotateTransform { Angle = -90 }; // reads bottom to top
+        var canvas = new Canvas();
+        canvas.Children.Add(panel);
+        canvas.Children.Add(edge);
+        canvas.Children.Add(name);
+        var g = new Grid { IsHitTestVisible = false };
+        g.Children.Add(canvas);
+        void Lay()
+        {
+            double w = g.ActualWidth, h = g.ActualHeight;
+            if (w <= 0 || h <= 0) return;
+            double top = TitleH + 2 + above.ActualHeight + 18; // below the last button
+            panel.Points = [new(0, top + Cut), new(w, top), new(w, h), new(0, h)];
+            edge.X1 = 0; edge.Y1 = top + Cut; edge.X2 = w; edge.Y2 = top;
+            name.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            var (len, thick) = (name.DesiredSize.Width, name.DesiredSize.Height);
+            double bottom = h - 60; // above the power button
+            name.Visibility = bottom - len > top + Cut + 16 ? Visibility.Visible : Visibility.Collapsed;
+            Canvas.SetLeft(name, (w - thick) / 2);
+            Canvas.SetTop(name, bottom);
+        }
+        g.SizeChanged += (_, _) => Lay();
+        above.SizeChanged += (_, _) => Lay();
+        return g;
     }
 
     /// A Windows 11 navigation-rail button: square-ish, rounded, subtle hover.
