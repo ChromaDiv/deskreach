@@ -75,12 +75,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var mirrors: [MirrorWindowController] = []
 
     private var appearanceWatch: NSKeyValueObservation?
+    private var iconStyleTimer: Timer?
+    private var showingDarkIcon: Bool?
 
-    /// Light or dark app icon, following the system appearance while DeskReach runs (Dock, app switcher).
+    /// Light or dark app icon (Dock, app switcher), following the Mac's icon style: System Settings ▸
+    /// Appearance ▸ Icon & widget style. That's a setting of its own (AppleIconAppearanceTheme, e.g.
+    /// "RegularDark", "ClearLight", "TintedAutomatic"): fixed Dark or Light wins; Automatic follows the
+    /// system's light or dark mode.
     /// shortcut: Finder and Launchpad keep the light icon; an asset catalog with both (compiled by Xcode's
     /// actool) would switch those too.
     private func matchIconToAppearance() {
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        CFPreferencesAppSynchronize(kCFPreferencesAnyApplication) // read the setting fresh, not a cached copy
+        let style = CFPreferencesCopyAppValue("AppleIconAppearanceTheme" as CFString, kCFPreferencesAnyApplication) as? String ?? ""
+        let dark = style.hasSuffix("Dark") ? true
+            : style.hasSuffix("Light") ? false
+            : NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        guard dark != showingDarkIcon else { return }
+        showingDarkIcon = dark
         NSApp.applicationIconImage = Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
     }
 
@@ -94,6 +105,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appearanceWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { self?.matchIconToAppearance() }
         }
+        // macOS sends no notice when the icon style changes, so look every 2 seconds (a cheap preference read).
+        iconStyleTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.matchIconToAppearance() }
         NSApp.mainMenu = menu()
         // A glass window with no title strip: the content (and its glass) runs edge to edge.
         picker = glassWindow(title: "DeskReach", size: NSSize(width: 420, height: 540),
