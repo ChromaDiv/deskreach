@@ -144,6 +144,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         // Bottom corners concentric with the screen; top corners softer, so the window buttons sit inside them.
         CATransaction.begin()
         CATransaction.setDisableActions(true) // resizing the window must not animate the outline
+        // A show/hide animation still running would be drawn for the old size: snap to the exact shape.
+        [frameShape, glassMask, barMask].forEach { $0.removeAnimation(forKey: "path") }
         grab.path = fullFramePath
         edges.frame = b
         glassMask.frame = frame.bounds
@@ -195,16 +197,18 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         return p
     }
 
-    /// Shows the frame and bar while the pointer is on the bar (above the phone screen) or dragging the window,
-    /// and hides them the moment it moves onto the screen or away, as iPhone Mirroring does (timed from a
+    /// Shows the frame and bar while the pointer is on the bar (above the phone screen), and hides them the
+    /// moment it moves onto the screen or away (never while a mouse button is held), as iPhone Mirroring does (timed from a
     /// recording of it). Pointer moves are watched as they happen, in this app and others.
     private func checkHover() {
         guard window.isVisible else { return }
         let f = window.frame, p = NSEvent.mouseLocation
         let bar = NSRect(x: f.minX, y: f.maxY - Self.bar, width: f.width, height: Self.bar)
-        let dragging = chromeShown && NSEvent.pressedMouseButtons != 0 && f.contains(p)
+        // Never change mid-resize or mid-drag (the pointer often leaves the window while dragging an edge):
+        // hiding then would shrink the frame while the window is changing size.
+        if window.inLiveResize || NSEvent.pressedMouseButtons != 0 { return }
         let debugShow = ProcessInfo.processInfo.environment["DR_SHOW_HOVER"] == "1"
-        setChrome(bar.contains(p) || dragging || !showingVideo || debugShow) // also kept up while connecting
+        setChrome(bar.contains(p) || !showingVideo || debugShow) // also kept up while connecting
     }
 
     private func setChrome(_ show: Bool) {
