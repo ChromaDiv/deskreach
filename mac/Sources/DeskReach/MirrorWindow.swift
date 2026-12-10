@@ -146,7 +146,11 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
                 ctx.duration = 0.45
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 self.connecting.animator().alphaValue = 0
-            }, completionHandler: { self.connecting.isHidden = true })
+            }, completionHandler: {
+                // Removed, not just hidden: a hidden SwiftUI view over the screen still swallowed the mouse
+                // drags and releases after a click (taps and swipes became long presses).
+                self.connecting.removeFromSuperview()
+            })
         }
         fit(video.videoSize)
         window.center()

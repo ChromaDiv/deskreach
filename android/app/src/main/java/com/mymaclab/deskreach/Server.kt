@@ -196,11 +196,17 @@ class Server private constructor() {
         }
     }
 
+    private val debugInput = System.getenv("DR_DEBUG_INPUT") == "1"
+
     private fun controlLoop(inp: DataInputStream) {
         while (true) {
             val s = screen
             when (inp.readUnsignedByte()) {
-                1 -> { val a = inp.readUnsignedByte(); val x = inp.readFloat(); val y = inp.readFloat(); input.touch(a, x * s.w, y * s.h) }
+                1 -> {
+                    val a = inp.readUnsignedByte(); val x = inp.readFloat(); val y = inp.readFloat()
+                    if (debugInput) System.err.println("touch $a at ${SystemClock.uptimeMillis()}") // DR_DEBUG_INPUT=1
+                    input.touch(a, x * s.w, y * s.h)
+                }
                 2 -> key(inp.readUnsignedByte())
                 3 -> { val b = ByteArray(inp.readUnsignedShort()); inp.readFully(b); input.text(String(b, Charsets.UTF_8)) }
                 4 -> {

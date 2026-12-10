@@ -120,12 +120,18 @@ final class DeviceFinder: ObservableObject {
 
     /// Starts the DeskReach server on the phone as the shell user. It serves one connection, then exits.
     /// With a token it also listens on Wi-Fi, so video can skip adb's tunnel (see Server.kt).
+    /// DR_DEBUG_INPUT=1: the phone logs when each touch arrives (/data/local/tmp/deskreach-input.log), and the
+    /// Mac when it sends it (~/Library/Logs/DeskReach/input.log), to compare.
+    static let debugInput = ProcessInfo.processInfo.environment["DR_DEBUG_INPUT"] == "1"
+
     static func startServer(_ serial: String, token: String?) -> Process? {
         guard let adb else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: adb)
         p.arguments = ["-s", serial, "shell",
-                       (token.map { "DR_TOKEN=\($0) " } ?? "") + "CLASSPATH=$(pm path \(package) | cut -d: -f2) app_process / \(package).Server"]
+                       (token.map { "DR_TOKEN=\($0) " } ?? "") + (debugInput ? "DR_DEBUG_INPUT=1 " : "")
+                       + "CLASSPATH=$(pm path \(package) | cut -d: -f2) app_process / \(package).Server"
+                       + (debugInput ? " 2>/data/local/tmp/deskreach-input.log" : "")]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         return (try? p.run()) != nil ? p : nil

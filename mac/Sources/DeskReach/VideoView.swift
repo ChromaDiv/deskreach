@@ -118,9 +118,18 @@ final class VideoView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false } // drags on the screen are swipes, not window moves
-    override func mouseDown(with e: NSEvent) { let (x, y) = point(e); send?(Out.touch(.down, x, y)) }
-    override func mouseDragged(with e: NSEvent) { let (x, y) = point(e); send?(Out.touch(.move, x, y)) }
-    override func mouseUp(with e: NSEvent) { let (x, y) = point(e); send?(Out.touch(.up, x, y)) }
+    override func mouseDown(with e: NSEvent) { let (x, y) = point(e); logInput("down"); send?(Out.touch(.down, x, y)) }
+    override func mouseDragged(with e: NSEvent) { let (x, y) = point(e); logInput("move"); send?(Out.touch(.move, x, y)) }
+    override func mouseUp(with e: NSEvent) { let (x, y) = point(e); logInput("up"); send?(Out.touch(.up, x, y)) }
+
+    private func logInput(_ what: String) {
+        guard DeviceFinder.debugInput else { return }
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DeskReach")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let line = Data("\(what) \(Int(ProcessInfo.processInfo.systemUptime * 1000))\n".utf8)
+        let f = dir.appendingPathComponent("input.log")
+        if let h = try? FileHandle(forWritingTo: f) { h.seekToEndOfFile(); h.write(line); try? h.close() } else { try? line.write(to: f) }
+    }
     override func rightMouseDown(with e: NSEvent) { send?(Out.key(.back)) }
 
     override func scrollWheel(with e: NSEvent) {
