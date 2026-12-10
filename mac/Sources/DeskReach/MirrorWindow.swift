@@ -457,10 +457,15 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     /// View ▸ Zoom In / Zoom Out (⌘+ / ⌘−): about 10% bigger or smaller per step, keeping the phone's shape,
-    /// growing around the window's centre, no taller than the screen, no smaller than the minimum size.
+    /// anchored at the top-left corner, no taller than the screen, no smaller than the minimum size.
     func zoom(_ step: Int) {
+        // Grows from the top-left corner (down and right). place() then keeps it on screen: once the bottom
+        // reaches the screen's bottom it grows upwards, and once the right side reaches the screen's edge it
+        // grows to the left.
         let w = (window.frame.width - 2 * Self.edge) * (step > 0 ? 1.1 : 1 / 1.1)
-        place(frame(screenWidth: w))
+        var r = frame(screenWidth: w)
+        r.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - r.height)
+        place(r)
     }
 
     private var phoneWidthMM: CGFloat? // the phone's real screen width, asked once per connection
@@ -480,7 +485,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             let s = video.videoSize
             let w = r.width < window.minSize.width ? window.minSize.width - 2 * Self.edge
                 : (visible.height - Self.bar - Self.edge) * s.width / s.height
+            let anchor = NSPoint(x: r.minX, y: r.maxY) // keep the caller's left and top edges
             r = frame(screenWidth: w)
+            r.origin = NSPoint(x: anchor.x, y: anchor.y - r.height)
         }
         r.origin.x = min(max(r.minX, visible.minX), visible.maxX - r.width)
         r.origin.y = min(max(r.minY, visible.minY), visible.maxY - r.height)
