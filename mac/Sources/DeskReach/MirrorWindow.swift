@@ -19,7 +19,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private let video = VideoView()
     private let frame = NSVisualEffectView() // the glass: a blur of what is behind the window
     private let tint = NSView()               // darkens the glass and draws its rim
-    private let frameShape = CAShapeLayer()
+    private let frameShape = CAShapeLayer() // the tint and rim
+    private let glassMask = CAShapeLayer()  // the same outline, cutting the glass to shape
     private let buttons = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var conn: MirrorConnection?
@@ -58,6 +59,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         frame.blendingMode = .behindWindow
         frame.state = .active
         frame.appearance = NSAppearance(named: .darkAqua)
+        frame.wantsLayer = true
+        glassMask.fillColor = NSColor.black.cgColor
+        frame.layer?.mask = glassMask
         content.addSubview(frame)
         tint.wantsLayer = true
         frameShape.fillColor = NSColor(srgbRed: 0.05, green: 0.05, blue: 0.06, alpha: 0.38).cgColor // light enough for the wallpaper's colour to come through, as on iPhone Mirroring
@@ -110,13 +114,13 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         let radius = video.frame.width * 0.13 // phone-like screen corners
         video.layer?.cornerRadius = radius
         // Bottom corners concentric with the screen; top corners softer, so the window buttons sit inside them.
-        let shape = roundedRect(b.insetBy(dx: 0.5, dy: 0.5), top: 26, bottom: radius + e)
-        frameShape.path = shape
-        frame.maskImage = NSImage(size: b.size, flipped: false) { _ in
-            NSColor.black.setFill()
-            NSBezierPath(cgPath: shape).fill()
-            return true
-        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true) // resizing the window must not animate the outline
+        glassMask.frame = frame.bounds
+        let path = chromeShown ? fullFramePath : screenFramePath
+        frameShape.path = path
+        glassMask.path = path
+        CATransaction.commit()
         // Traffic lights moved in from the rounded corner (AppKit puts them at x = 7, 27, 47).
         for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
             guard let button = window.standardWindowButton(kind) else { continue }
@@ -126,6 +130,19 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         let size = buttons.fittingSize
         // Centred on the traffic lights, 20 pt below the top.
         buttons.frame = NSRect(x: b.width - size.width - 12, y: b.height - 20 - size.height / 2, width: size.width, height: size.height)
+    }
+
+    /// The frame's outline when shown: the whole window, with softer top corners so the window buttons fit.
+    private var fullFramePath: CGPath {
+        let b = window.contentView!.bounds
+        return roundedRect(b.insetBy(dx: 0.5, dy: 0.5), top: 26, bottom: video.layer!.cornerRadius + Self.edge)
+    }
+
+    /// The frame's outline when hidden: shrunk to the phone screen's edge (behind the screen, so unseen).
+    /// The bar grows out of the screen from here, as on iPhone Mirroring.
+    private var screenFramePath: CGPath {
+        let r = video.layer!.cornerRadius
+        return roundedRect(video.frame, top: r, bottom: r)
     }
 
     private func roundedRect(_ r: CGRect, top: CGFloat, bottom: CGFloat) -> CGPath {
@@ -152,6 +169,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
     private func setChrome(_ show: Bool) {
         guard show != chromeShown else { return }
+        let from = frameShape.presentation()?.path ?? frameShape.path // where the outline is right now
         chromeShown = show
         let views: [NSView] = [frame, tint, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
         if show { views.forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
@@ -165,6 +183,17 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             guard let self, self.chromeShown == show else { return }
             if !show { views.forEach { $0.isHidden = true } } // hidden buttons can't be clicked by accident
         })
+        // The frame grows out from the screen's edge (or shrinks back into it), glass and rim together.
+        let to = show ? fullFramePath : screenFramePath
+        for l in [frameShape, glassMask] {
+            let a = CABasicAnimation(keyPath: "path")
+            a.fromValue = from
+            a.toValue = to
+            a.duration = duration
+            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            l.path = to
+            l.add(a, forKey: "path")
+        }
         // The window's shadow follows its visible shape; redraw it with every frame of the fade, so it fades
         // along instead of jumping when the fade ends.
         shadowTimer?.invalidate()
