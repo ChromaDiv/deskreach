@@ -1,6 +1,6 @@
 # Building DeskReach from source
 
-DeskReach builds with Apple's Command Line Tools and the Android SDK; full Xcode isn't needed. The Windows app builds with the .NET 8 SDK alone; Visual Studio isn't needed.
+DeskReach is three apps: the phone app (Kotlin), the Mac app (Swift) and the Windows app (C#). The phone and Mac apps build with the Android SDK and Apple's Command Line Tools; full Xcode isn't needed. The Windows app builds with the .NET 8 SDK alone; Visual Studio isn't needed.
 
 **Contents:** [Requirements](#requirements) · [Phone app](#phone-app) · [Mac app](#mac-app) · [Windows app](#windows-app) · [Icons](#icons) · [Project layout](#project-layout) · [Debugging](#debugging)
 
@@ -13,6 +13,7 @@ DeskReach builds with Apple's Command Line Tools and the Android SDK; full Xcode
 | JDK | 17 | `brew install openjdk@17` |
 | Android SDK | platform 35, build-tools 35 | see below |
 | adb | any recent | `brew install android-platform-tools` |
+| Windows app (on Windows) | .NET 8 SDK | [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/8.0) or `winget install Microsoft.DotNet.SDK.8` |
 
 ```sh
 brew install --cask android-commandlinetools
@@ -29,7 +30,7 @@ JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew assembleRelease
 
 This makes a small, shrunk APK (about 1.6 MB) at `android/app/build/outputs/apk/release/app-release.apk`. The Mac app bundles it and installs or updates it on phones as needed.
 
-> **Versioning:** when you change the phone app, raise `versionCode` in `android/app/build.gradle.kts` and `DeviceFinder.phoneAppVersion` in `mac/Sources/DeskReach/Devices.swift` together. The Mac app updates phones that have an older version.
+> **Versioning:** when you change the phone app, raise these together: `versionCode` in `android/app/build.gradle.kts`, `DeviceFinder.phoneAppVersion` in `mac/Sources/DeskReach/Devices.swift`, and `Adb.PhoneAppVersion` in `windows/DeskReach/Adb.cs`. Each computer app updates phones that have an older version.
 
 ## Mac app
 
@@ -60,7 +61,7 @@ Each makes a self-contained folder in `windows\out\` that runs without installin
 
 If the PC has no HEVC decoder (Microsoft's HEVC Video Extensions), the app asks the phone for H.264.
 
-> **Developing on a Mac:** `windows/dev/` has helpers for a Parallels Windows 11 VM with the repo shared as `deskreach`: `vmbuild.sh` builds, `vmrun.sh` runs (opening the first phone), `vmpublish.sh` makes both zips, and `vmmouse.sh` clicks and drags inside the VM for testing.
+> **Developing on a Mac:** `windows/dev/` has helpers for a Parallels Windows 11 VM with the repo shared as `deskreach`: `vmbuild.sh` builds, `vmrun.sh` runs (opening the first phone), `vmpublish.sh` makes both zips, and for testing `vmmouse.sh` (move, click, drag), `vmshot.sh` (screenshot), `vmwindows.sh` (list DeskReach's windows) and `vmmovewin.sh` (move one).
 
 ## Icons
 
@@ -91,7 +92,11 @@ windows/                     the Windows app (C#, WinUI 3), preview
     Wire.cs                  wire protocol and rate control
     Adb.cs                   phones, adb, the phone server
     MirrorConnection.cs, VideoSource.cs
-    PickerWindow.cs, MirrorWindow.cs
+    MirrorWindow.cs          the phone window and its frame (bar and rail)
+    KeepShape.cs, ClearGlass.cs
+    PickerWindow.cs, PairingWindow.cs, ConnectingView.cs, Brand.cs
+  build.cmd
+  dev/                       helpers for building and testing in a Windows VM from a Mac
 docs/                        guides and screenshots
 ```
 
