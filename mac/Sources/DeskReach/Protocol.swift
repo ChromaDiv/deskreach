@@ -208,5 +208,17 @@ func selfTest() {
         precondition(abs(f.maxY - 1000) < 0.001, "top edge stays put")
         last = f.width
     }
+    // Live resize from the top edge and the top-left corner: the size follows the pointer steadily, never flipping.
+    let start = NSRect(x: 100, y: 100, width: 400, height: 900)
+    for grab in [NSPoint(x: 300, y: 1000), NSPoint(x: 100, y: 1000)] {
+        var lastW: CGFloat = 0
+        for i in 0..<150 {
+            let t = CGFloat(i), j = CGFloat(i % 2 == 0 ? 0.6 : -0.6)
+            let n = MirrorWindowController.liveSize(start: start, grabbed: grab, pointer: NSPoint(x: grab.x - t + j, y: grab.y + t - j),
+                                                    video: CGSize(width: 1080, height: 2400), minWidth: 270)
+            precondition(n.width >= lastW - 1.3, "live resize flipped at step \(i)")
+            lastW = n.width
+        }
+    }
     print("selftest ok")
 }

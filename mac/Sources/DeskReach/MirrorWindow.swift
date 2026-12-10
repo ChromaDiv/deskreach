@@ -451,17 +451,31 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         return NSRect(x: x, y: start.maxY - n.height, width: n.width, height: n.height)
     }
 
-    /// Width leads unless only the height is being dragged (top or bottom edge). Deciding by "which changed
-    /// more" flip-flopped on diagonal drags and made the window twitch.
+    private var liveStart: (frame: NSRect, mouse: NSPoint)?
+    func windowWillStartLiveResize(_ n: Notification) { liveStart = (window.frame, NSEvent.mouseLocation) }
+    func windowDidEndLiveResize(_ n: Notification) { liveStart = nil }
+
+    /// macOS's proposed size is unreliable for keeping a shape: on top-edge drags it keeps proposing the
+    /// width from the start of the drag, which made the window flip between two sizes. So the size comes from
+    /// how far the pointer has moved since the drag began, for the edge or corner that was grabbed.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        let s = video.videoSize, now = sender.frame.size
+        guard let st = liveStart else { return frameSize }
+        return Self.liveSize(start: st.frame, grabbed: st.mouse, pointer: NSEvent.mouseLocation, video: video.videoSize, minWidth: sender.minSize.width)
+    }
+
+    static func liveSize(start f: NSRect, grabbed p: NSPoint, pointer m: NSPoint, video s: CGSize, minWidth: CGFloat) -> NSSize {
         func size(width w: CGFloat) -> NSSize { NSSize(width: w, height: (w - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge) }
-        var n = frameSize.width != now.width ? size(width: frameSize.width)
-            : NSSize(width: (frameSize.height - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: frameSize.height)
-        // macOS only holds its own proposal to minSize; a width worked out from the height must be held too,
-        // or dragging the top or bottom edge can squeeze the bar buttons into the window buttons.
-        if n.width < sender.minSize.width { n = size(width: sender.minSize.width) }
-        return n
+        func width(height h: CGFloat) -> CGFloat { (h - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge }
+        let near: CGFloat = 12 // macOS's resize zones reach a little past the window's edges
+        let dx = m.x - p.x, dy = m.y - p.y
+        var candidates: [CGFloat] = []
+        if p.x < f.minX + near { candidates.append(f.width - dx) }
+        if p.x > f.maxX - near { candidates.append(f.width + dx) }
+        if p.y > f.maxY - near { candidates.append(width(height: f.height + dy)) }
+        if p.y < f.minY + near { candidates.append(width(height: f.height - dy)) }
+        // Corners give two candidates; the larger one changes smoothly as the pointer moves (no flip-flop).
+        let w = max(candidates.max() ?? f.width, minWidth)
+        return size(width: w)
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false } // double-clicking the bar
