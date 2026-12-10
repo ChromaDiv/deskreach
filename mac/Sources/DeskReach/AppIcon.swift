@@ -1,9 +1,9 @@
 import AppKit
 
 /// DeskReach's Dock icon for each of macOS's Icon & widget styles (System Settings ▸ Appearance):
-///  - Default, Dark, Clear Light, Clear Dark: Apple's own Liquid Glass renderings (Icons/*.png);
-///  - Tinted: drawn here as see-through glass with the glyph in the chosen tint, because macOS's tinted icons
-///    take their colour from the wallpaper, which a fixed rendering can't.
+///  - Default, Dark: Apple's own Liquid Glass renderings (Icons/*.png);
+///  - Clear and Tinted: drawn here as see-through glass, because the Dock shows those over the wallpaper, and
+///    Apple's renderer bakes a solid backing into them (it shows through the glass artwork).
 /// macOS doesn't restyle an icon an app sets while running, so DeskReach picks the right one itself.
 enum AppIcon {
     /// The current style and tint, e.g. ("RegularDark", "Graphite"), ("ClearAutomatic", ""). Asked of
@@ -47,14 +47,14 @@ enum AppIcon {
     }
 
     static func image(style s: String, dark: Bool) -> NSImage? {
-        // Default, Dark and Clear are Apple's own Liquid Glass renderings of design/DeskReach.icon (made by
+        // Default and Dark are Apple's own Liquid Glass renderings of design/DeskReach.icon (made by
         // design/make-icon-composer.sh with Icon Composer's ictool), bundled as Icons/*.png.
         if s.hasPrefix("Clear") {
-            // Apple's Clear artwork (cut from the renderer's solid backing) on real see-through glass, as the
-            // live Dock shows other Clear icons.
-            let body = dark ? glass(body: "#000000", bodyAlpha: 0.5, sheen: 0.16, glyph: nil, glyphAlpha: 0)
-                            : glass(body: "#FFFFFF", bodyAlpha: 0.6, sheen: 0.35, glyph: nil, glyphAlpha: 0)
-            return layered(body, rendered(dark ? "ClearDark-glyph" : "ClearLight-glyph"))
+            // Drawn here: Apple's renderer bakes a solid backing into Clear, and it shows through the glass
+            // artwork. Like the Dock's other Clear icons: mostly see-through body, light see-through glyph.
+            return dark
+                ? glass(body: "#000000", bodyAlpha: 0.22, sheen: 0.14, glyph: "#FFFFFF", glyphAlpha: 0.74)
+                : glass(body: "#FFFFFF", bodyAlpha: 0.42, sheen: 0.32, glyph: "#2A2B30", glyphAlpha: 0.72)
         }
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
@@ -63,16 +63,6 @@ enum AppIcon {
                 : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.88, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
         }
         return rendered(dark ? "Dark" : "Default")
-    }
-
-    /// `top` drawn over `bottom`, both filling a 1024 canvas.
-    private static func layered(_ bottom: NSImage?, _ top: NSImage?) -> NSImage? {
-        guard let bottom, let top else { return bottom ?? top }
-        return NSImage(size: NSSize(width: 1024, height: 1024), flipped: false) { r in
-            bottom.draw(in: r)
-            top.draw(in: r)
-            return true
-        }
     }
 
     private static func rendered(_ name: String) -> NSImage? {

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Renders DeskReach's Mac icons with Apple's own Liquid Glass renderer (ictool, from Icon Composer: no Xcode
 # needed). The layered icon is DeskReach.icon (display, stand, phone, screen on macOS's default background).
-# Writes mac/Icons/{Default,Dark,ClearLight,ClearDark}.png for the Dock, and mac/AppIcon.icns (Default) for
-# Finder and Launchpad. Tinted is drawn by the app itself (see AppIcon.swift).
+# Writes mac/Icons/{Default,Dark}.png for the Dock, and mac/AppIcon.icns (Default) for Finder and Launchpad.
+# Clear and Tinted are drawn by the app itself (see AppIcon.swift): the renderer bakes a solid backing into them.
 set -e
 cd "$(dirname "$0")"
 ICTOOL="/Applications/Icon Composer.app/Contents/Executables/ictool"
@@ -20,18 +20,6 @@ for r in Default Dark; do
   render $r 768
   cp "$TMP/$r-768.png" "../mac/Icons/$r.png"
 done
-# Clear: the renderer always draws a solid backing, where the live Dock has see-through glass. Keep only the
-# artwork (full render minus a backing-only render); the app puts it on real see-through glass.
-swiftc -O glyph-only.swift -o "$TMP/glyph-only"
-mkdir -p "$TMP/Backing.icon/Assets"
-printf '{ "groups" : [ ], "supported-platforms" : { "squares" : [ "macOS" ] } }\n' > "$TMP/Backing.icon/icon.json"
-for r in ClearLight ClearDark; do
-  "$ICTOOL" DeskReach.icon --export-image --output-file "$TMP/full.png" --platform macOS --rendition $r --width 618 --height 618 --scale 1 >/dev/null
-  "$ICTOOL" "$TMP/Backing.icon" --export-image --output-file "$TMP/backing.png" --platform macOS --rendition $r --width 618 --height 618 --scale 1 >/dev/null
-  "$TMP/glyph-only" "$TMP/full.png" "$TMP/backing.png" "$TMP/glyph.png"
-  sips -p 768 768 "$TMP/glyph.png" --out "../mac/Icons/$r-glyph.png" >/dev/null
-done
-rm -f ../mac/Icons/ClearLight.png ../mac/Icons/ClearDark.png
 mkdir "$TMP/AppIcon.iconset"
 for s in 16 32 128 256 512; do
   render Default $s;              cp "$TMP/Default-$s.png" "$TMP/AppIcon.iconset/icon_${s}x${s}.png"
