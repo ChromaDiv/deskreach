@@ -195,7 +195,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         let f = window.frame, p = NSEvent.mouseLocation
         let bar = NSRect(x: f.minX, y: f.maxY - Self.bar, width: f.width, height: Self.bar)
         let dragging = chromeShown && NSEvent.pressedMouseButtons != 0 && f.contains(p)
-        setChrome(bar.contains(p) || dragging || !showingVideo) // also kept up while connecting
+        let debugShow = ProcessInfo.processInfo.environment["DR_SHOW_HOVER"] == "1"
+        setChrome(bar.contains(p) || dragging || !showingVideo || debugShow) // also kept up while connecting
     }
 
     private func setChrome(_ show: Bool) {

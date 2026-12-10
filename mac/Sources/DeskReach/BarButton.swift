@@ -21,16 +21,22 @@ final class BarButton: NSButton {
         focusRingType = .none
         wantsLayer = true
         pill.cornerRadius = Self.size.height / 2
-        pill.frame = bounds
         layer?.insertSublayer(pill, at: 0)
         widthAnchor.constraint(equalToConstant: Self.size.width).isActive = true
         heightAnchor.constraint(equalToConstant: Self.size.height).isActive = true
+        hovering = ProcessInfo.processInfo.environment["DR_SHOW_HOVER"] == "1" // debug: show every hover background
         refresh()
     }
 
     override func layout() {
         super.layout()
-        pill.frame = bounds
+        // A fixed-size pill centred on the icon, whatever height the bar's layout gives the button, so every
+        // button's hover background is the same shape.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pill.frame = NSRect(x: (bounds.width - Self.size.width) / 2, y: (bounds.height - Self.size.height) / 2,
+                            width: Self.size.width, height: Self.size.height)
+        CATransaction.commit()
     }
 
     override func updateTrackingAreas() {
