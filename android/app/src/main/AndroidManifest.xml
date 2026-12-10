@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The Mac starts DeskReach's Server over adb as the shell user. INTERNET is only for the invisible
-         keyboard's localhost socket, which receives the Mac's typing from the Server. -->
+    <!-- The computer (Mac or Windows) starts DeskReach's Server over adb as the shell user. INTERNET is only for the invisible
+         keyboard's localhost socket, which receives the computer's typing from the Server. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The setup screen shows the phone's Wi-Fi address. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -18,7 +18,7 @@
         </activity>
         <service
             android:name=".DeskReachIME"
-            android:label="DeskReach (Mac keyboard)"
+            android:label="DeskReach (computer keyboard)"
             android:exported="true"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>

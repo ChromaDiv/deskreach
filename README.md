@@ -99,7 +99,7 @@ On a Mac, an iPhone opens in a window and works like any other app. Android owne
 
 ### A companion app on the phone
 
-<img src="docs/images/phone-app.png" width="230" align="right" alt="DeskReach's phone app showing that the phone is connected">
+<img src="docs/images/phone-app.png" width="230" align="right" alt="DeskReach's phone app, ready for your computer">
 
 The phone app is optional; your computer does the mirroring by itself. The app shows whether the phone is connected right now, and walks you through setup with buttons that open the exact switch you need in Settings, highlighted.
 

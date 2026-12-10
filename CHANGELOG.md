@@ -2,6 +2,11 @@
 
 All notable changes to DeskReach.
 
+## 0.3.1 — 2026-12-10
+
+### Improved
+- **The phone app speaks to your computer, not just the Mac:** "Showing on your computer", "Ready for your computer", and setup steps that name the Mac or PC. Its pairing hint now uses the button's real name, **Pair over Wi‑Fi**. The Mac and Windows apps update the phone app by themselves.
+
 ## 0.3.0 — 2026-12-10
 
 ### New

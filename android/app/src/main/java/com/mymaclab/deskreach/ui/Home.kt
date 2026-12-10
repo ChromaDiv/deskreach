@@ -64,7 +64,7 @@ import com.mymaclab.deskreach.PhoneStatus
 import com.mymaclab.deskreach.SettingsShortcut
 
 /**
- * The phone's companion screen. Its one job: get this phone onto the Mac, and show that it's there.
+ * The phone's companion screen. Its one job: get this phone onto a computer (Mac or Windows), and show that it's there.
  * Everything on it is live (re-read every second while it's open).
  */
 @Composable
@@ -83,22 +83,22 @@ fun Home(status: PhoneStatus) {
         Hero(status)
 
         if (status.connectedBefore) {
-            Section("Setup", "Done. This phone has connected to your Mac before.")
+            Section("Setup", "Done. This phone has connected to your computer before.")
             Card {
-                Step(1, "Developer options and USB debugging", "On, since your Mac has connected.", done = true)
+                Step(1, "Developer options and USB debugging", "On, since your computer has connected.", done = true)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Step(2, "Wireless debugging", "Optional: for Wi-Fi with no cable at all.", done = false,
                     action = "Open") { SettingsShortcut.wirelessDebugging(c) }
             }
         } else {
             // Android doesn't let apps see whether these switches are on, so the steps say what to do and open
-            // the exact switch; the screen moves on by itself once a Mac connects.
+            // the exact switch; the screen moves on by itself once a computer connects.
             Section("Get connected", "Two switches in Settings, once.")
             Card {
                 Step(1, "Developer options", "In About phone, tap Build number 7 times.", done = false,
                     action = "Open") { SettingsShortcut.buildNumber(c) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Step(2, "USB debugging", "Turn it on, then plug this phone into your Mac.", done = false,
+                Step(2, "USB debugging", "Turn it on, then plug this phone into your computer.", done = false,
                     action = "Open") { SettingsShortcut.usbDebugging(c) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Step(3, "Wireless debugging", "Optional: for Wi-Fi with no cable at all.", done = false,
@@ -106,11 +106,11 @@ fun Home(status: PhoneStatus) {
             }
         }
 
-        Section("On your Mac", null)
+        Section("On your computer", null)
         Card {
             Line("Open DeskReach and click ${PhoneStatus.model}. With the cable plugged in once, it also works over Wi-Fi until this phone restarts.")
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Line("No cable at all? On the Mac choose Pair a phone over Wi-Fi, then here open Wireless debugging and tap Pair device with QR code.")
+            Line("No cable at all? In DeskReach on your Mac or PC, click Pair over Wi-Fi, then here open Wireless debugging and tap Pair device with QR code.")
         }
 
         Section("This phone", null)
@@ -170,9 +170,9 @@ private fun Glyph(modifier: Modifier) {
 @Composable
 private fun Hero(s: PhoneStatus) {
     val state = when {
-        s.onMac -> HeroState("On your Mac now", "Showing on your Mac", "Use it with your Mac's keyboard and trackpad. Its own keyboard stays hidden until you disconnect.")
-        s.connectedBefore -> HeroState("Ready", "Ready for your Mac", "Plug in, or use Wi-Fi, then click ${PhoneStatus.model} in DeskReach on your Mac.")
-        else -> HeroState("Setup", "Let's connect your Mac", "Turn on the switches below. It takes a minute, and only once.")
+        s.onMac -> HeroState("On your computer now", "Showing on your computer", "Use it with your keyboard, mouse or trackpad. Its own keyboard stays hidden until you disconnect.")
+        s.connectedBefore -> HeroState("Ready", "Ready for your computer", "Plug in, or use Wi-Fi, then click ${PhoneStatus.model} in DeskReach on your Mac or PC.")
+        else -> HeroState("Setup", "Let's connect your computer", "Turn on the switches below. It takes a minute, and only once.")
     }
     Box(
         Modifier

@@ -16,7 +16,7 @@ static class Adb
 {
     public const string Package = "com.mymaclab.deskreach";
     /// The phone app bundled with this app (android/app/build.gradle.kts versionCode). Keep in step.
-    public const int PhoneAppVersion = 6;
+    public const int PhoneAppVersion = 7;
 
     public static readonly string? Path = new[]
     {
