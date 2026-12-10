@@ -259,7 +259,7 @@ sealed class MirrorWindow : Window
     /// running up it. Redrawn as the window's height changes; the name hides when there isn't room for it.
     static Grid Brand(FrameworkElement above)
     {
-        const double Cut = 0; // how far the join falls across the rail: 0, straight across at 90°
+        const double Cut = Rail; // the join falls 45° from the rail's left edge to its right
         var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
         // No hard line at the join: along the diagonal the graphite turns into a jade glow, then settles into deep jade.
         var fill = new LinearGradientBrush
@@ -289,9 +289,9 @@ sealed class MirrorWindow : Window
             double w = g.ActualWidth, h = g.ActualHeight;
             if (w <= 0 || h <= 0) return;
             double top = TitleH + 2 + above.ActualHeight + 18; // below the last button
-            panel.Points = [new(0, top + Cut), new(w, top), new(w, h), new(0, h)];
+            panel.Points = [new(0, top), new(w, top + Cut), new(w, h), new(0, h)];
             // The gradient runs across the diagonal (perpendicular to it), from the join down to the bottom corner.
-            double nx = Cut, ny = w, n = Math.Sqrt(nx * nx + ny * ny);
+            double nx = -Cut, ny = w, n = Math.Sqrt(nx * nx + ny * ny);
             (nx, ny) = (nx / n, ny / n);
             var (mx, my) = (w / 2, top + Cut / 2);
             // (A shape's gradient is placed from the shape's own top-left, which is the join's top: y = top.)
