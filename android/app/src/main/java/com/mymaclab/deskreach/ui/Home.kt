@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mymaclab.deskreach.PhoneStatus
 import com.mymaclab.deskreach.SettingsShortcut
 
@@ -77,8 +78,8 @@ fun Home(status: PhoneStatus) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Text("DeskReach", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
+        Header()
+        Spacer(Modifier.height(20.dp))
         Hero(status)
 
         if (status.connectedBefore) {
@@ -130,6 +131,39 @@ fun Home(status: PhoneStatus) {
                 .padding(8.dp),
         )
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** The app's name, prominent, with its mark (the icon's glyph on the brand gradient) and maker. */
+@Composable
+private fun Header() {
+    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Brand.gradient),
+            contentAlignment = Alignment.Center,
+        ) { Glyph(Modifier.size(width = 34.dp, height = 29.dp)) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+            Text("DeskReach", style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp, letterSpacing = (-0.6).sp),
+                color = MaterialTheme.colorScheme.onBackground)
+            Text("by ChromaDiv", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The icon's glyph alone (display and phone), white, for small marks. */
+@Composable
+private fun Glyph(modifier: Modifier) {
+    Canvas(modifier) {
+        val u = size.width / 112f
+        drawRoundRect(Color.White.copy(alpha = 0.3f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(9 * u))
+        drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(9 * u), style = Stroke(5f * u))
+        drawRoundRect(Color.White, Offset(66 * u, 22 * u), Size(40 * u, 72 * u), CornerRadius(11 * u))
+        drawRoundRect(Brand.Blue, Offset(71 * u, 27 * u), Size(30 * u, 62 * u), CornerRadius(7 * u))
     }
 }
 
