@@ -49,7 +49,13 @@ enum AppIcon {
     static func image(style s: String, dark: Bool) -> NSImage? {
         // Default, Dark and Clear are Apple's own Liquid Glass renderings of design/DeskReach.icon (made by
         // design/make-icon-composer.sh with Icon Composer's ictool), bundled as Icons/*.png.
-        if s.hasPrefix("Clear") { return rendered(dark ? "ClearDark" : "ClearLight") }
+        if s.hasPrefix("Clear") {
+            // Apple's Clear artwork (cut from the renderer's solid backing) on real see-through glass, as the
+            // live Dock shows other Clear icons.
+            let body = dark ? glass(body: "#000000", bodyAlpha: 0.5, sheen: 0.16, glyph: nil, glyphAlpha: 0)
+                            : glass(body: "#FFFFFF", bodyAlpha: 0.6, sheen: 0.35, glyph: nil, glyphAlpha: 0)
+            return layered(body, rendered(dark ? "ClearDark-glyph" : "ClearLight-glyph"))
+        }
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
             return dark
@@ -57,6 +63,16 @@ enum AppIcon {
                 : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.88, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
         }
         return rendered(dark ? "Dark" : "Default")
+    }
+
+    /// `top` drawn over `bottom`, both filling a 1024 canvas.
+    private static func layered(_ bottom: NSImage?, _ top: NSImage?) -> NSImage? {
+        guard let bottom, let top else { return bottom ?? top }
+        return NSImage(size: NSSize(width: 1024, height: 1024), flipped: false) { r in
+            bottom.draw(in: r)
+            top.draw(in: r)
+            return true
+        }
     }
 
     private static func rendered(_ name: String) -> NSImage? {
@@ -69,7 +85,8 @@ enum AppIcon {
 
     /// The glass icon: body, sheen and rim; the display and phone as frames (rings) with see-through screens,
     /// so whatever is behind the icon shows through everywhere, as on macOS's own icons.
-    private static func glass(body: String, bodyAlpha: Double, sheen: Double, glyph g: String, glyphAlpha a: Double) -> NSImage? {
+    private static func glass(body: String, bodyAlpha: Double, sheen: Double, glyph: String?, glyphAlpha a: Double) -> NSImage? {
+        let g = glyph ?? "#000000"
         let svg = """
         <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
           <defs>
@@ -92,7 +109,7 @@ enum AppIcon {
           <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sheen)"/>
           <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#shade)"/>
           <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
-          <g filter="url(#soft)" opacity="\(bodyAlpha < 0.5 && body == "#FFFFFF" || glyphIsDark(g) ? 0.1 : 0.35)">
+          <g filter="url(#soft)" opacity="\(glyph == nil ? 0 : bodyAlpha < 0.5 && body == "#FFFFFF" || glyphIsDark(g) ? 0.1 : 0.35)">
             <rect x="214" y="288" width="556" height="372" rx="40" fill="#000000"/>
             <rect x="572" y="426" width="214" height="390" rx="52" fill="#000000"/>
           </g>
