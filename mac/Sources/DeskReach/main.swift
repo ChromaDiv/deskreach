@@ -7,49 +7,6 @@ if CommandLine.arguments.contains("--selftest") {
     exit(0)
 }
 
-struct PickerView: View {
-    @ObservedObject var finder: DeviceFinder
-    let connect: (Device) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Choose a phone").font(.title2.weight(.semibold))
-            if finder.all.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Looking for phones…").font(.headline)
-                    Text("Plug in your Android phone with USB debugging on. After that it also works over Wi-Fi, until the phone restarts. Or pair over Wi-Fi with a QR code below.")
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                ForEach(finder.all) { d in
-                    Button { connect(d) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: d.wireless ? "wifi" : "cable.connector").frame(width: 22)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(d.name).font(.body.weight(.medium))
-                                Text(d.wireless ? "Wi-Fi" : "Cable").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                        }
-                        .padding(12)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(.quaternary))
-                }
-            }
-            Button("Pair a phone over Wi-Fi…") { QRPairing.show() }
-            if DeviceFinder.adb == nil {
-                Text("Cable mode needs adb: brew install android-platform-tools").font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(20)
-        .frame(width: 380, height: 440)
-    }
-}
-
 /// Wireless-debugging pairing by QR code, as Android Studio does it: the phone scans
 /// "WIFI:T:ADB;S:<name>;P:<code>;;", then announces <name> over mDNS (_adb-tls-pairing) and we `adb pair` it.
 /// After pairing, adb reconnects to the phone by itself whenever Wireless debugging is on.
@@ -139,11 +96,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.matchIconToAppearance() }
         }
         NSApp.mainMenu = menu()
-        picker = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 440),
-                          styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        // A glass window with no title strip: the content (and its glass) runs edge to edge.
+        picker = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 540),
+                          styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         picker.title = "DeskReach"
+        picker.titlebarAppearsTransparent = true
+        picker.titleVisibility = .hidden
+        picker.isMovableByWindowBackground = true
+        picker.isOpaque = false
+        picker.backgroundColor = .clear
         picker.isReleasedWhenClosed = false
-        picker.contentView = NSHostingView(rootView: PickerView(finder: finder) { [weak self] in self?.connect($0) })
+        let glass = NSVisualEffectView() // the window's frosted backdrop (Liquid Glass cards sit on top)
+        glass.material = .hudWindow // translucent: the wallpaper shows through softly
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        let host = NSHostingView(rootView: PickerView(finder: finder) { [weak self] in self?.connect($0) })
+        host.frame = glass.bounds
+        host.autoresizingMask = [.width, .height]
+        glass.addSubview(host)
+        picker.contentView = glass
         picker.center()
         picker.makeKeyAndOrderFront(nil)
         finder.start()
