@@ -2,6 +2,11 @@ import AppKit
 import CoreImage
 import SwiftUI
 
+if let i = CommandLine.arguments.firstIndex(of: "--icons"), i + 1 < CommandLine.arguments.count {
+    AppIcon.writePreviews(to: CommandLine.arguments[i + 1])
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--selftest") {
     selfTest()
     exit(0)
@@ -76,23 +81,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var appearanceWatch: NSKeyValueObservation?
     private var iconStyleTimer: Timer?
-    private var showingDarkIcon: Bool?
+    private var iconKey: String?
 
-    /// Light or dark app icon (Dock, app switcher), following the Mac's icon style: System Settings ▸
-    /// Appearance ▸ Icon & widget style. That's a setting of its own (AppleIconAppearanceTheme, e.g.
-    /// "RegularDark", "ClearLight", "TintedAutomatic"): fixed Dark or Light wins; Automatic follows the
-    /// system's light or dark mode.
+    /// The app icon (Dock, app switcher) for the Mac's icon style, System Settings ▸ Appearance ▸ Icon &
+    /// widget style (see AppIcon): Default, Clear or Tinted; fixed Dark or Light wins, Automatic follows
+    /// the system's light or dark mode.
     /// shortcut: Finder and Launchpad keep the light icon; an asset catalog with both (compiled by Xcode's
     /// actool) would switch those too.
     private func matchIconToAppearance() {
-        CFPreferencesAppSynchronize(kCFPreferencesAnyApplication) // read the setting fresh, not a cached copy
-        let style = CFPreferencesCopyAppValue("AppleIconAppearanceTheme" as CFString, kCFPreferencesAnyApplication) as? String ?? ""
-        let dark = style.hasSuffix("Dark") ? true
-            : style.hasSuffix("Light") ? false
-            : NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        guard dark != showingDarkIcon else { return }
-        showingDarkIcon = dark
-        NSApp.applicationIconImage = Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
+        let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let key = AppIcon.key(systemDark: systemDark)
+        guard key != iconKey else { return }
+        iconKey = key
+        NSApp.applicationIconImage = AppIcon.image(systemDark: systemDark)
     }
 
     func applicationWillFinishLaunching(_ n: Notification) {
