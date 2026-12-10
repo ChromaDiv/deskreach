@@ -29,7 +29,6 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var hoverTimer: Timer?
     private var shadowTimer: Timer?
     private var monitors: [Any] = []
-    private var lastHover = Date()
     private var chromeShown = true
     private var showingVideo = false
     var onClose: (() -> Void)?
@@ -54,15 +53,14 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
         let content = NSView()
         window.contentView = content
-        // Dark glass like iPhone Mirroring's frame: blurred background, tinted dark enough that a colourful
-        // wallpaper only shows faintly, with a soft light rim.
+        // Glass like iPhone Mirroring's frame: the blurred background, darkened a little, with a soft light rim.
         frame.material = .hudWindow
         frame.blendingMode = .behindWindow
         frame.state = .active
         frame.appearance = NSAppearance(named: .darkAqua)
         content.addSubview(frame)
         tint.wantsLayer = true
-        frameShape.fillColor = NSColor(srgbRed: 0.09, green: 0.09, blue: 0.1, alpha: 0.62).cgColor
+        frameShape.fillColor = NSColor(srgbRed: 0.05, green: 0.05, blue: 0.06, alpha: 0.38).cgColor // light enough for the wallpaper's colour to come through, as on iPhone Mirroring
         frameShape.strokeColor = NSColor(white: 1, alpha: 0.16).cgColor
         frameShape.lineWidth = 1
         tint.layer?.addSublayer(frameShape)
@@ -141,17 +139,15 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         return p
     }
 
-    /// Shows the frame and bar while the pointer is on the top bar (or the top edge of the screen just below
-    /// it), and while dragging; fades them out 0.5 s after it leaves. Pointer moves are watched as they happen
-    /// (in this app and others), so the bar answers at once; a light timer handles the delayed hide.
+    /// Shows the frame and bar while the pointer is on the bar (above the phone screen) or dragging the window,
+    /// and hides them the moment it moves onto the screen or away, as iPhone Mirroring does (timed from a
+    /// recording of it). Pointer moves are watched as they happen, in this app and others.
     private func checkHover() {
         guard window.isVisible else { return }
         let f = window.frame, p = NSEvent.mouseLocation
-        let zone = NSRect(x: f.minX, y: f.maxY - Self.bar - 16, width: f.width, height: Self.bar + 16)
-        if zone.contains(p) || (chromeShown && NSEvent.pressedMouseButtons != 0 && f.contains(p)) || !showingVideo { // keep it up while connecting
-            lastHover = Date()
-        }
-        setChrome(Date().timeIntervalSince(lastHover) < 0.5)
+        let bar = NSRect(x: f.minX, y: f.maxY - Self.bar, width: f.width, height: Self.bar)
+        let dragging = chromeShown && NSEvent.pressedMouseButtons != 0 && f.contains(p)
+        setChrome(bar.contains(p) || dragging || !showingVideo) // also kept up while connecting
     }
 
     private func setChrome(_ show: Bool) {
@@ -159,11 +155,11 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         chromeShown = show
         let views: [NSView] = [frame, tint, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
         if show { views.forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
-        // Quick to appear, gentler to leave, both eased.
-        let duration = show ? 0.16 : 0.3
+        // Measured from iPhone Mirroring: ~200 ms in, ~170 ms out, both easing out (fast start, soft finish).
+        let duration = show ? 0.2 : 0.17
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = duration
-            ctx.timingFunction = CAMediaTimingFunction(name: show ? .easeOut : .easeInEaseOut)
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             views.forEach { $0.animator().alphaValue = show ? 1 : 0 }
         }, completionHandler: { [weak self] in
             guard let self, self.chromeShown == show else { return }
