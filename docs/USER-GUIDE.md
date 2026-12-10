@@ -1,42 +1,160 @@
-# User guide
+# DeskReach user guide
 
-## First connection (cable)
+Everything DeskReach does, and how to use it. If something isn't working, see [Troubleshooting](TROUBLESHOOTING.md).
 
-1. On the phone, turn on **USB debugging**: Settings ▸ About phone ▸ tap **Build number** 7 times, then Settings ▸ System ▸ Developer options ▸ **USB debugging**.
-2. Plug the phone into the Mac and tap **Allow** on the phone's "Allow USB debugging?" prompt. Tick *Always allow from this computer* so you aren't asked again.
-3. Open DeskReach on the Mac and click your phone.
+**Contents**
 
-The first time, DeskReach installs its small phone app. The window opens a second or two later.
+1. [Before you start](#1-before-you-start)
+2. [Connect with a cable](#2-connect-with-a-cable)
+3. [Connect over Wi‑Fi](#3-connect-over-wifi)
+4. [The phone window](#4-the-phone-window)
+5. [Using your phone from the Mac](#5-using-your-phone-from-the-mac)
+6. [Your phone while it's connected](#6-your-phone-while-its-connected)
+7. [The phone app](#7-the-phone-app)
+8. [The Mac app's icon](#8-the-mac-apps-icon)
 
-## Wi-Fi
+---
 
-**Plug in once.** While the phone is on the cable, DeskReach also opens its connection over your Wi-Fi. After you unplug, the phone stays in the list marked *Wi-Fi*, and DeskReach reconnects to it automatically, until the phone restarts.
+## 1. Before you start
 
-**Or pair with a QR code** (no cable needed):
-1. Phone: Settings ▸ System ▸ Developer options ▸ **Wireless debugging** ▸ on.
-2. Mac: DeskReach ▸ **Pair a phone over Wi-Fi…**
-3. Phone: Wireless debugging ▸ **Pair device with QR code** and scan the code on the Mac.
+| | Requirement |
+|---|---|
+| Mac | macOS 14 or later. The downloadable build is for Apple silicon; Intel Macs can [build from source](BUILDING.md). |
+| Phone | Android 11 or later |
+| On the Mac | adb, from Android's platform tools: `brew install android-platform-tools` |
+| On the phone | USB debugging (and, for Wi‑Fi without a cable, Wireless debugging) |
 
-**Switching:** plug the cable in and an open window moves to it within about a second. Unplug and it carries on over Wi-Fi.
+### Turn on USB debugging
 
-Both must be on the same Wi-Fi network. Wireless debugging switches itself off when the phone restarts or changes network (Android's rule); turn it on again and it reconnects, with no new pairing needed.
+1. Open **Settings ▸ About phone** and tap **Build number** seven times. Android says you're now a developer.
+2. Open **Settings ▸ System ▸ Developer options** and turn on **USB debugging**.
 
-## The window
+> **Tip:** the DeskReach phone app has buttons that open both screens for you, with the right switch highlighted. See [The phone app](#7-the-phone-app).
 
-- **Top bar:** move the pointer to the top of the window and the frame and bar grow out of the phone screen. Move away and they fade.
-- **Bar buttons:** phone screen off/on, notifications (opens or closes), Back, Home, Recents, app drawer (opens or closes).
-- **Resize:** drag any edge or corner. The phone's shape is kept. With the frame hidden, the resize arrows appear right on the phone screen's edge.
-- **Zoom:** ⌘+ and ⌘− grow and shrink from the top-left corner. ⌘9 shows the phone at its real size, and ⌘0 goes back to the normal size.
-- **Full screen:** none, as with iPhone Mirroring.
+## 2. Connect with a cable
 
-## Using the phone
+1. Open **DeskReach** on the Mac.
+2. Plug in the phone and tap **Allow** on the phone's "Allow USB debugging?" prompt. Tick *Always allow from this computer* so it doesn't ask again.
+3. Your phone appears in DeskReach, marked **Cable**. Click **Open**.
 
-- **Click** = tap. **Drag** = swipe. **Trackpad scrolling** scrolls, with momentum.
-- **Typing** goes into whatever text box is selected, in any language. **⌘V** pastes the Mac clipboard.
-- **Back:** Esc, right-click or ⌘[.
+<p align="center"><img src="images/connect-window.png" width="360" alt="The connection window listing a phone"></p>
 
-## While you're connected
+The first time, DeskReach installs its small phone app, and it keeps that app up to date afterwards. The phone's window opens a second or two later, with a connecting screen while the first frame arrives.
 
-- The phone uses DeskReach's invisible keyboard, so no on-screen keyboard pops up. Your own keyboard comes back when you disconnect.
-- The phone's screen timeout is raised to 30 minutes, and your own setting comes back when you disconnect.
-- **⌘B** turns the phone's own screen off while you keep using it from the Mac. It comes back on when you disconnect, or when you press the phone's power button.
+## 3. Connect over Wi‑Fi
+
+There are two ways. Both need the phone and the Mac on the same Wi‑Fi network.
+
+### Plug in once (easiest)
+
+While the phone is on the cable, DeskReach also opens its connection over your Wi‑Fi. Unplug, and the phone stays in the list marked **Wi‑Fi**. DeskReach reconnects to it by itself, even after you reopen the app, until the phone restarts.
+
+### Pair with a QR code (no cable at all)
+
+1. On the phone, open **Settings ▸ System ▸ Developer options ▸ Wireless debugging** and turn it on.
+2. On the Mac, click **Pair over Wi‑Fi** at the bottom of the DeskReach window.
+3. On the phone, tap **Pair device with QR code** and scan the code on the Mac.
+
+<p align="center"><img src="images/pair-window.png" width="360" alt="The Pair over Wi-Fi window with a QR code and three steps"></p>
+
+The status line at the bottom follows along: *Waiting for your phone*, then *Pairing*, then *Paired*. The window closes by itself and the phone appears in the list a moment later.
+
+### Switching between cable and Wi‑Fi
+
+You don't need to do anything. With a phone window open:
+
+- **Plug the cable in** and the window moves to the cable within about a second.
+- **Unplug it** and the window carries on over Wi‑Fi.
+
+The last frame stays on screen while it switches.
+
+> **About Wireless debugging:** Android switches it off when the phone restarts or joins a different network. Turn it back on (or plug in once) and DeskReach reconnects; you don't need to pair again.
+
+## 4. The phone window
+
+<p align="center"><img src="images/window.png" width="300" alt="The phone window with its frame and bar showing"></p>
+
+### The bar
+
+Move the pointer to the top of the window and the frame and bar grow out of the phone's screen. Move away, onto the phone or off the window, and they fade back, leaving just the phone. The bar holds:
+
+| Button | Does |
+|---|---|
+| Phone | Turns the phone's own screen off or on (see [below](#turn-the-phones-screen-off)) |
+| ▾ | Opens the notification shade, or closes it if it's open |
+| ◁ | Back |
+| ○ | Home |
+| □ | Recent apps |
+| ⊞ | Opens the app drawer, or closes it if it's open |
+
+### Size
+
+- **Resize** from any edge or corner; the phone's shape is kept. With the frame hidden, the resize arrows appear right on the phone screen's rounded edge.
+- **View ▸ Zoom In / Zoom Out** (⌘+ / ⌘−) grows or shrinks the window from its top-left corner. Once it reaches the bottom of the screen, it grows upwards.
+- **View ▸ Phone Size** (⌘9) shows the phone at its real physical size on your display.
+- **View ▸ Actual Size** (⌘0) goes back to the size the window opens at.
+
+There's no full screen, as on iPhone Mirroring. If macOS resizes the window itself (for example, when you drag it to the edge of the screen to tile it), DeskReach fits the phone's shape back into the space it was given.
+
+## 5. Using your phone from the Mac
+
+| On the Mac | On the phone |
+|---|---|
+| Click | Tap |
+| Click and drag | Swipe or drag |
+| Hold the click | Long press |
+| Two-finger scroll | Scroll, with momentum |
+| Right-click or Esc | Back |
+| Type | Types into the selected text box, in any language |
+| ⌘V | Pastes the Mac's clipboard |
+
+### Keyboard shortcuts
+
+Every command is in the **View** menu.
+
+| Shortcut | Action |
+|---|---|
+| ⌘1 | Home screen |
+| ⌘2 | Recent apps |
+| ⌘3 | App drawer (opens or closes) |
+| ⌘4 | Notifications & Quick Settings (opens or closes) |
+| ⌘[ | Back |
+| ⌘L | Lock the phone |
+| ⌘B | Turn the phone's screen off or on |
+| ⌘9 | Phone size |
+| ⌘0 | Actual size |
+| ⌘+ / ⌘− | Zoom in / out |
+| ⌘D | Devices |
+
+## 6. Your phone while it's connected
+
+DeskReach changes three things on the phone while a Mac is connected, and puts each one back when it disconnects.
+
+| While connected | Why | Restored |
+|---|---|---|
+| DeskReach's invisible keyboard is active | So tapping a text box doesn't cover the screen with the phone's keyboard, and so any text (Urdu, emoji) types | Your own keyboard |
+| Screen timeout is 30 minutes | So the phone doesn't sleep while you read or resize on the Mac | Your own timeout |
+| (Optional) the phone's screen is off | So it doesn't light up on your desk | Screen back on |
+
+Each one is saved to a file on the phone before it changes, so it's restored even if a session ends abruptly.
+
+### Turn the phone's screen off
+
+Click the phone button in the bar, or press **⌘B**. The phone's display goes dark but the phone stays awake, and you keep using it from the Mac. It comes back on when you disconnect, or when you press the phone's power button.
+
+## 7. The phone app
+
+<p align="center"><img src="images/phone-app.png" width="280" alt="DeskReach's phone app"></p>
+
+Open **DeskReach** on the phone to see:
+
+- **Status:** *Showing on your Mac* (with a live dot), *Ready for your Mac*, or *Let's connect your Mac*.
+- **Setup steps,** each with a button that opens the exact switch in Settings, highlighted.
+- **On your Mac:** what to click next, including QR pairing.
+- **This phone:** model, Android version and Wi‑Fi address.
+
+You never need to keep it open; the Mac does the mirroring by itself.
+
+## 8. The Mac app's icon
+
+DeskReach's icon is just its artwork. macOS supplies the background and restyles it for every **Icon & widget style** in System Settings ▸ Appearance (Default, Dark, Clear and Tinted), so it always matches your other icons.
