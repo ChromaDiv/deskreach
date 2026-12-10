@@ -261,27 +261,26 @@ sealed class MirrorWindow : Window
     {
         const double Cut = 34; // how far the diagonal falls across the rail
         var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
-        var panel = new Microsoft.UI.Xaml.Shapes.Polygon
+        // No hard line at the join: along the diagonal the graphite turns into a jade glow, then settles into deep jade.
+        var fill = new LinearGradientBrush
         {
-            Fill = new LinearGradientBrush
+            MappingMode = BrushMappingMode.Absolute,
+            GradientStops =
             {
-                StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(0.3, 1),
-                GradientStops =
-                {
-                    new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0F, 0x5A, 0x43), Offset = 0 },
-                    new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0C, 0x3A, 0x2D), Offset = 0.45 },
-                    new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0A, 0x22, 0x1C), Offset = 1 },
-                },
+                new GradientStop { Color = Windows.UI.Color.FromArgb(0, 0x1B, 0x7A, 0x5E), Offset = 0 },    // graphite, at the join
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x1B, 0x7A, 0x5E), Offset = 0.06 }, // soft jade (set in Lay)
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x5C, 0x48), Offset = 0.3 },  // forest jade
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0E, 0x3B, 0x30), Offset = 0.7 },
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0B, 0x26, 0x20), Offset = 1 },    // near-black jade
             },
         };
-        var edge = new Microsoft.UI.Xaml.Shapes.Line { Stroke = new SolidColorBrush(jade), StrokeThickness = 1.2, Opacity = 0.85 };
+        var panel = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = fill };
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         name.Children.Add(new TextBlock { Text = "DeskReach", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), CharacterSpacing = 20 });
-        name.Children.Add(new TextBlock { Text = "by ChromaDiv", FontSize = 10.5, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8F, 0xE8, 0xC6)), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) });
+        name.Children.Add(new TextBlock { Text = "by ChromaDiv", FontSize = 10.5, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA9, 0xE6, 0xCF)), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) });
         name.RenderTransform = new RotateTransform { Angle = -90 }; // reads bottom to top
         var canvas = new Canvas();
         canvas.Children.Add(panel);
-        canvas.Children.Add(edge);
         canvas.Children.Add(name);
         var g = new Grid { IsHitTestVisible = false };
         g.Children.Add(canvas);
@@ -291,7 +290,15 @@ sealed class MirrorWindow : Window
             if (w <= 0 || h <= 0) return;
             double top = TitleH + 2 + above.ActualHeight + 18; // below the last button
             panel.Points = [new(0, top + Cut), new(w, top), new(w, h), new(0, h)];
-            edge.X1 = 0; edge.Y1 = top + Cut; edge.X2 = w; edge.Y2 = top;
+            // The gradient runs across the diagonal (perpendicular to it), from the join down to the bottom corner.
+            double nx = Cut, ny = w, n = Math.Sqrt(nx * nx + ny * ny);
+            (nx, ny) = (nx / n, ny / n);
+            var (mx, my) = (w / 2, top + Cut / 2);
+            // (A shape's gradient is placed from the shape's own top-left, which is the join's top: y = top.)
+            fill.StartPoint = new Windows.Foundation.Point(mx, my - top);
+            double reach = (0 - mx) * nx + (h - my) * ny; // to the far bottom corner
+            fill.EndPoint = new Windows.Foundation.Point(mx + nx * reach, my + ny * reach - top);
+            fill.GradientStops[1].Offset = Math.Min(0.3, 28 / Math.Max(reach, 1)); // the blend: ~28 px, right at the diagonal
             name.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var (len, thick) = (name.DesiredSize.Width, name.DesiredSize.Height);
             double bottom = h - 60; // above the power button
