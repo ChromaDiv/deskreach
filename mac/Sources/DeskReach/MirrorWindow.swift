@@ -451,10 +451,13 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     /// more" flip-flopped on diagonal drags and made the window twitch.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         let s = video.videoSize, now = sender.frame.size
-        if frameSize.width != now.width {
-            return NSSize(width: frameSize.width, height: (frameSize.width - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge)
-        }
-        return NSSize(width: (frameSize.height - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: frameSize.height)
+        func size(width w: CGFloat) -> NSSize { NSSize(width: w, height: (w - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge) }
+        var n = frameSize.width != now.width ? size(width: frameSize.width)
+            : NSSize(width: (frameSize.height - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: frameSize.height)
+        // macOS only holds its own proposal to minSize; a width worked out from the height must be held too,
+        // or dragging the top or bottom edge can squeeze the bar buttons into the window buttons.
+        if n.width < sender.minSize.width { n = size(width: sender.minSize.width) }
+        return n
     }
 
     func windowDidResize(_ n: Notification) {
