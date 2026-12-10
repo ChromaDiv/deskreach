@@ -12,8 +12,8 @@ if CommandLine.arguments.contains("--selftest") {
 /// After pairing, adb reconnects to the phone by itself whenever Wireless debugging is on.
 final class QRPairing: NSObject, NSWindowDelegate {
     static var current: QRPairing?
-    private let window: NSWindow
-    private let label = NSTextField(wrappingLabelWithString: "")
+    private var window: NSWindow!
+    private let model = PairingModel()
     private let name = "DeskReach-" + String((0..<6).map { _ in "abcdefghjkmnpqrstuvwxyz23456789".randomElement()! })
     private let code = String(format: "%06d", Int.random(in: 0...999_999))
     private var timer: Timer?
@@ -25,25 +25,24 @@ final class QRPairing: NSObject, NSWindowDelegate {
     }
 
     override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 430), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
-        window.title = "Pair over Wi-Fi"
-        window.isReleasedWhenClosed = false
-        window.delegate = self
         let qr = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data("WIFI:T:ADB;S:\(name);P:\(code);;".utf8)])!
             .outputImage!.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
         let cg = CIContext().createCGImage(qr, from: qr.extent)!
-        let image = NSImageView(image: NSImage(cgImage: cg, size: NSSize(width: 260, height: 260)))
-        image.frame = NSRect(x: 40, y: 130, width: 260, height: 260)
-        label.frame = NSRect(x: 20, y: 20, width: 300, height: 100)
-        label.alignment = .center
-        label.stringValue = "On the phone: Settings ▸ Developer options ▸ Wireless debugging ▸ Pair device with QR code, then scan this. Keep the phone on the same Wi-Fi as this Mac."
-        window.contentView?.addSubview(image)
-        window.contentView?.addSubview(label)
-        window.center()
+        let view = PairingView(model: model, qr: NSImage(cgImage: cg, size: NSSize(width: 230, height: 230))) { [weak self] in self?.retry() }
+        window = glassWindow(title: "Pair over Wi-Fi", size: NSSize(width: 400, height: 640), closableOnly: true, content: view)
+        window.delegate = self
         window.makeKeyAndOrderFront(nil)
+        start()
+    }
+
+    private func start() {
+        model.state = .waiting
+        timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.look() }
     }
+
+    private func retry() { start() }
 
     private func look() {
         guard !busy, let adb = DeviceFinder.adb else { return }
@@ -52,14 +51,14 @@ final class QRPairing: NSObject, NSWindowDelegate {
         DispatchQueue.global().async {
             let line = DeviceFinder.run(adb, ["mdns", "services"])?.split(separator: "\n")
                 .first { $0.contains(name) && $0.contains("_adb-tls-pairing") }
+            if line != nil { DispatchQueue.main.async { self.model.state = .pairing } }
             let paired = line.flatMap { $0.split(whereSeparator: \.isWhitespace).last }.map { DeviceFinder.pair(String($0), code) }
             DispatchQueue.main.async {
                 self.busy = false
                 guard let paired else { return }
                 self.timer?.invalidate()
-                self.label.stringValue = paired ? "Paired. The phone appears in the list in a few seconds."
-                                                : "Pairing failed. Close this window and try again."
-                if paired { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.window.close() } }
+                self.model.state = paired ? .paired : .failed
+                if paired { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.window.close() } }
             }
         }
     }
@@ -97,24 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.mainMenu = menu()
         // A glass window with no title strip: the content (and its glass) runs edge to edge.
-        picker = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 540),
-                          styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
-        picker.title = "DeskReach"
-        picker.titlebarAppearsTransparent = true
-        picker.titleVisibility = .hidden
-        picker.isMovableByWindowBackground = true
-        picker.isOpaque = false
-        picker.backgroundColor = .clear
-        picker.isReleasedWhenClosed = false
-        let glass = NSVisualEffectView() // the window's frosted backdrop (Liquid Glass cards sit on top)
-        glass.material = .hudWindow // translucent: the wallpaper shows through softly
-        glass.blendingMode = .behindWindow
-        glass.state = .active
-        let host = NSHostingView(rootView: PickerView(finder: finder) { [weak self] in self?.connect($0) })
-        host.frame = glass.bounds
-        host.autoresizingMask = [.width, .height]
-        glass.addSubview(host)
-        picker.contentView = glass
+        picker = glassWindow(title: "DeskReach", size: NSSize(width: 420, height: 540),
+                             content: PickerView(finder: finder) { [weak self] in self?.connect($0) })
         picker.center()
         picker.makeKeyAndOrderFront(nil)
         finder.start()

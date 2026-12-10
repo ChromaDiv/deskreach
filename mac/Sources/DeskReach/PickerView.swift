@@ -10,7 +10,7 @@ enum Brand {
 }
 
 /// Liquid Glass on macOS 26 and later; frosted material before.
-private extension View {
+extension View {
     @ViewBuilder func glass(_ radius: CGFloat, interactive: Bool = false) -> some View {
         if #available(macOS 26, *) {
             glassEffect(interactive ? .regular.interactive() : .regular, in: .rect(cornerRadius: radius))
@@ -55,13 +55,7 @@ struct PickerView: View {
         .padding(.horizontal, 26)
         .padding(.bottom, 22)
         .frame(width: 420, height: 540)
-        .background(alignment: .topLeading) {
-            // One soft jade glow behind the header, so the glass has a little colour of its own.
-            Circle().fill(Brand.jade).frame(width: 280).offset(x: -90, y: -150)
-                .blur(radius: 80)
-                .opacity(0.22)
-                .allowsHitTesting(false)
-        }
+        .background(alignment: .topLeading) { JadeGlow() } // so the glass has a little colour of its own
     }
 }
 
@@ -146,7 +140,7 @@ private struct Searching: View {
     }
 }
 
-private struct Tip: View {
+struct Tip: View {
     let n: Int
     let text: String
 
