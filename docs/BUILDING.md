@@ -33,7 +33,7 @@ open build/DeskReach.app
 
 ## Icons
 
-The Mac icon is an Icon Composer document, `design/DeskReach.icon` (layers in its `Assets` folder, on macOS's default background). `design/make-icons.sh` has Apple render it in each style with Icon Composer's `ictool` (install [Icon Composer](https://developer.apple.com/icon-composer/); Xcode isn't needed) and writes `mac/Icons/` and `mac/AppIcon.icns`. It also regenerates the Android adaptive icon (`make-android-icons.py`).
+The Mac icon is the artwork only, with no background: macOS puts it on its own default background and restyles it for Light, Dark, Clear and Tinted, like every other app's icon. The artwork's layers live in `design/DeskReach.icon/Assets` (an Icon Composer document, ready for Xcode). Edit them, then run `design/make-icons.sh`: it writes `mac/AppIcon.icns` and regenerates the Android adaptive icon.
 
 ## Debugging
 

@@ -11,8 +11,7 @@ cp .build/release/DeskReach "$APP/Contents/MacOS/"
 cp Info.plist "$APP/Contents/"
 # The phone side, installed on phones that don't have it yet.
 mkdir -p "$APP/Contents/Resources"
-cp AppIcon.icns "$APP/Contents/Resources/" # Apple-rendered, by design/make-icon-composer.sh
-cp -R Icons "$APP/Contents/Resources/"   # Dock icons per style, same script
+cp AppIcon.icns "$APP/Contents/Resources/" # artwork only; macOS adds its own background (design/make-icons.sh)
 cp ../android/app/build/outputs/apk/release/app-release.apk "$APP/Contents/Resources/DeskReach.apk" # ./gradlew assembleRelease
 codesign --force --sign - "$APP"
 echo "built $APP"

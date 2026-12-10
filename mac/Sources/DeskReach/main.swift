@@ -2,11 +2,6 @@ import AppKit
 import CoreImage
 import SwiftUI
 
-if let i = CommandLine.arguments.firstIndex(of: "--icons"), i + 1 < CommandLine.arguments.count {
-    AppIcon.writePreviews(to: CommandLine.arguments[i + 1])
-    exit(0)
-}
-
 if CommandLine.arguments.contains("--selftest") {
     selfTest()
     exit(0)
@@ -79,40 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var picker: NSWindow!
     var mirrors: [MirrorWindowController] = []
 
-    private var appearanceWatch: NSKeyValueObservation?
-    private var iconStyleTimer: Timer?
-    private var iconKey: String?
-
-    /// The app icon (Dock, app switcher) for the Mac's icon style, System Settings ▸ Appearance ▸ Icon &
-    /// widget style (see AppIcon): Default, Clear or Tinted; fixed Dark or Light wins, Automatic follows
-    /// the system's light or dark mode.
-    /// shortcut: Finder and Launchpad keep the light icon; an asset catalog with both (compiled by Xcode's
-    /// actool) would switch those too.
-    private func matchIconToAppearance() {
-        DispatchQueue.global(qos: .utility).async {
-            let (style, tint, systemDark) = AppIcon.readSetting()
-            DispatchQueue.main.async {
-                let key = "\(style)|\(tint)|\(systemDark)"
-                guard key != self.iconKey else { return }
-                self.iconKey = key
-                AppIcon.log("icon style \(style.isEmpty ? "(none)" : style), tint \(tint.isEmpty ? "(none)" : tint), dark mode \(systemDark)")
-                NSApp.applicationIconImage = AppIcon.image(style: style, tint: tint, systemDark: systemDark)
-            }
-        }
-    }
-
     func applicationWillFinishLaunching(_ n: Notification) {
         // macOS adds "Enter Full Screen" to any menu called View; DeskReach has no full screen (like iPhone Mirroring).
         UserDefaults.standard.set(false, forKey: "NSFullScreenMenuItemEverywhere")
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        matchIconToAppearance()
-        appearanceWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.matchIconToAppearance() }
-        }
-        // macOS sends no notice when the icon style changes, so look every 2 seconds (a cheap preference read).
-        iconStyleTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.matchIconToAppearance() }
         NSApp.mainMenu = menu()
         // A glass window with no title strip: the content (and its glass) runs edge to edge.
         picker = glassWindow(title: "DeskReach", size: NSSize(width: 420, height: 540),
