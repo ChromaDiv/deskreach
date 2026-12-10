@@ -1,56 +1,75 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- DeskReach app icon (dark): Android on a Mac. An aluminium body; a graphite Mac display with a phone in
-       front whose screen glows jade (Android's green, refined). macOS grid: 824 pt body, 100 pt margin. -->
+  <!-- DeskReach app icon (dark), in the style of Apple's glass icons: a glossy body with a lit rim, and a raised
+       glyph on a soft shadow. An aluminium Mac display with a silver phone in front whose screen glows jade. -->
   <defs>
     <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#30343C"/>
-      <stop offset="1" stop-color="#131519"/>
+      <stop offset="0" stop-color="#3B3F47"/>
+      <stop offset="1" stop-color="#15171B"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.25"/>
     </linearGradient>
     <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.16"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+    <linearGradient id="frame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E4E7EC"/>
+      <stop offset="1" stop-color="#9DA3AE"/>
     </linearGradient>
     <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#262A31"/>
-      <stop offset="1" stop-color="#0E1013"/>
+      <stop offset="0" stop-color="#2A2E36"/>
+      <stop offset="1" stop-color="#0C0D10"/>
     </linearGradient>
     <linearGradient id="glare" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.2"/>
       <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.25" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
     <linearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8E949F"/>
+      <stop offset="0" stop-color="#A3A9B3"/>
       <stop offset="1" stop-color="#6E747F"/>
     </linearGradient>
-    <linearGradient id="phone" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#E9EBEF"/>
-      <stop offset="1" stop-color="#B9BEC7"/>
-    </linearGradient>
     <linearGradient id="jade" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4FF0B4"/>
-      <stop offset="1" stop-color="#0FB07C"/>
+      <stop offset="0" stop-color="#5CF3BD"/>
+      <stop offset="1" stop-color="#0DAA77"/>
     </linearGradient>
-    <radialGradient id="drop" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#000000" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#1A1E26" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
   </defs>
 
+  <!-- glossy body -->
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#body)"/>
-  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#rim)" stroke-width="4"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#shade)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+
+  <!-- raised glyph: one soft shadow under it -->
+  <g filter="url(#soft)" opacity="0.6">
+    <rect x="214" y="290" width="556" height="372" rx="40" fill="#000000"/>
+    <rect x="572" y="430" width="214" height="390" rx="52" fill="#000000"/>
+  </g>
 
   <!-- Mac display -->
   <path d="M436 628 h96 l18 62 h-132 z" fill="url(#stand)"/>
-  <rect x="392" y="686" width="184" height="18" rx="9" fill="#7D838E"/>
-  <rect x="206" y="262" width="556" height="372" rx="40" fill="#8E949F"/>
+  <rect x="392" y="686" width="184" height="18" rx="9" fill="url(#stand)"/>
+  <rect x="206" y="262" width="556" height="372" rx="40" fill="url(#frame)"/>
+  <rect x="206" y="262" width="556" height="372" rx="40" fill="url(#edge)"/>
   <rect x="222" y="278" width="524" height="340" rx="26" fill="url(#screen)"/>
   <path d="M222 304 a26 26 0 0 1 26 -26 h250 l-200 340 h-76 z" fill="url(#glare)"/>
 
-  <!-- phone in front, its screen lit jade -->
-  <ellipse cx="672" cy="796" rx="140" ry="24" fill="url(#drop)"/>
-  <rect x="566" y="398" width="214" height="390" rx="52" fill="url(#phone)"/>
+  <!-- phone, its screen lit jade -->
+  <rect x="566" y="398" width="214" height="390" rx="52" fill="url(#frame)"/>
+  <rect x="566" y="398" width="214" height="390" rx="52" fill="url(#edge)"/>
   <rect x="582" y="414" width="182" height="358" rx="38" fill="url(#jade)"/>
-  <path d="M582 452 a38 38 0 0 1 38 -38 h88 l-126 196 z" fill="#FFFFFF" fill-opacity="0.22"/>
+  <rect x="582" y="414" width="182" height="358" rx="38" fill="url(#gloss)"/>
   <circle cx="673" cy="440" r="8" fill="#0B3B2A" fill-opacity="0.7"/>
-  <rect x="637" y="748" width="72" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.8"/>
+  <rect x="637" y="748" width="72" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.85"/>
 </svg>

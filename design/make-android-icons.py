@@ -31,23 +31,29 @@ def write(name, body):
     with open(os.path.join(RES, "drawable", name), "w") as f:
         f.write('<?xml version="1.0" encoding="utf-8"?>\n' + body + "\n")
 
-# Background: graphite, lit softly from the top (the dark Mac icon's body).
+# Background: the light icon's glossy aluminium (white at the top to soft grey), shaded toward the bottom.
 write("ic_launcher_background.xml", HEAD.format(v=108) +
-      path("M0,0h108v108h-108z", lin(0, 0, 0, 108, [(0, "#FF30343C"), (1, "#FF131519")])) +
+      path("M0,0h108v108h-108z", lin(0, 0, 0, 108, [(0, "#FFFFFFFF"), (1, "#FFE3E6EC")])) +
+      path("M0,60h108v48h-108z", lin(0, 60, 0, 108, [(0, "#00000000"), (1, "#12000000")])) +
       "</vector>")
 
-# Foreground: an aluminium-framed display and stand, and a silver phone whose screen glows jade.
+# Foreground: the light icon's glyph. A graphite display with a dark screen and a glare, an aluminium stand,
+# and a graphite phone whose screen glows jade; a soft shadow beneath (vectors have no blur, so it's layered).
+def shadow(x, y, w, h, r):
+    return "".join(path(rrect(x + d, y + 10 + d, w - 2 * d, h - 2 * d, r), color="#0A000000") for d in (-8, -4, 0, 4, 8))
+
 write("ic_launcher_foreground.xml", HEAD.format(v=1024) + GROUP +
-      path("M436,628 h96 l18,62 h-132 z", lin(0, 628, 0, 690, [(0, "#FF8E949F"), (1, "#FF6E747F")])) +
-      path(rrect(392, 686, 184, 18, 9), color="#FF7D838E") +
-      path(rrect(206, 262, 556, 372, 40), color="#FF8E949F") +
-      path(rrect(222, 278, 524, 340, 26), lin(222, 278, 746, 618, [(0, "#FF262A31"), (1, "#FF0E1013")])) +
-      path("M222,304 a26,26 0 0 1 26,-26 h250 l-200,340 h-76 z", lin(222, 278, 498, 618, [(0, "#29FFFFFF"), (0.5, "#00FFFFFF")])) +
-      path(rrect(566, 398, 214, 390, 52), lin(0, 398, 0, 788, [(0, "#FFE9EBEF"), (1, "#FFB9BEC7")])) +
-      path(rrect(582, 414, 182, 358, 38), lin(582, 414, 764, 772, [(0, "#FF4FF0B4"), (1, "#FF0FB07C")])) +
-      path("M582,452 a38,38 0 0 1 38,-38 h88 l-126,196 z", color="#38FFFFFF") +
+      shadow(214, 280, 556, 372, 40) + shadow(572, 418, 214, 390, 52) +
+      path("M436,628 h96 l18,62 h-132 z", lin(0, 628, 0, 690, [(0, "#FFD2D6DD"), (1, "#FFA8AEB8")])) +
+      path(rrect(392, 686, 184, 18, 9), lin(0, 686, 0, 704, [(0, "#FFD2D6DD"), (1, "#FFA8AEB8")])) +
+      path(rrect(206, 262, 556, 372, 40), lin(0, 262, 0, 634, [(0, "#FF454A54"), (1, "#FF1E2126")])) +
+      path(rrect(222, 278, 524, 340, 26), lin(222, 278, 746, 618, [(0, "#FF30353E"), (1, "#FF121418")])) +
+      path("M222,304 a26,26 0 0 1 26,-26 h250 l-200,340 h-76 z", lin(222, 278, 498, 618, [(0, "#33FFFFFF"), (0.5, "#00FFFFFF")])) +
+      path(rrect(566, 398, 214, 390, 52), lin(0, 398, 0, 788, [(0, "#FF454A54"), (1, "#FF1E2126")])) +
+      path(rrect(582, 414, 182, 358, 38), lin(582, 414, 764, 772, [(0, "#FF5CF3BD"), (1, "#FF0DAA77")])) +
+      path(rrect(582, 414, 182, 358, 38), lin(582, 414, 764, 772, [(0, "#73FFFFFF"), (0.45, "#00FFFFFF")])) +
       path("M665,440 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0 z", color="#B30B3B2A") +
-      path(rrect(637, 748, 72, 7, 3.5), color="#CCFFFFFF") +
+      path(rrect(637, 748, 72, 7, 3.5), color="#D9FFFFFF") +
       "</group></vector>")
 
 # Monochrome (Android 13+ themed icons): one colour; the system tints it. Display outline, stand, phone outline.

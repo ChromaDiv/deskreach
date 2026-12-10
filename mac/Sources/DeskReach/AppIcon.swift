@@ -7,21 +7,28 @@ import AppKit
 /// macOS restyles an app's bundled icon for Clear and Tinted by itself, but not an icon the app sets while
 /// running, so DeskReach draws those two styles itself, from the same shapes as design/icon.svg.
 enum AppIcon {
-    /// The style setting, e.g. "RegularDark", "ClearAutomatic", "TintedLight" (read fresh, not cached).
-    static var style: String {
-        CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
-        return CFPreferencesCopyAppValue("AppleIconAppearanceTheme" as CFString, kCFPreferencesAnyApplication) as? String ?? ""
+    /// The current style and tint, e.g. ("RegularDark", "Graphite"), ("ClearAutomatic", ""). Asked of
+    /// `defaults` each time: the in-process preferences cache can keep an old value after the setting changes
+    /// (that left the dark icon showing in Light). Slow-ish, so call it off the main thread.
+    static func readSetting() -> (style: String, tint: String) {
+        func read(_ key: String) -> String {
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+            p.arguments = ["read", "-g", key]
+            p.standardOutput = pipe
+            p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return "" }
+            let out = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return (read("AppleIconAppearanceTheme"), read("AppleIconAppearanceTintColor"))
     }
 
-    static var tintName: String {
-        CFPreferencesCopyAppValue("AppleIconAppearanceTintColor" as CFString, kCFPreferencesAnyApplication) as? String ?? ""
-    }
+    private static var tintName = ""
 
-    /// A key that changes whenever the icon should change.
-    static func key(systemDark: Bool) -> String { "\(style)|\(tintName)|\(systemDark)" }
-
-    static func image(systemDark: Bool) -> NSImage? {
-        let s = style
+    static func image(style s: String, tint: String, systemDark: Bool) -> NSImage? {
+        tintName = tint
         return image(style: s, dark: s.hasSuffix("Dark") ? true : s.hasSuffix("Light") ? false : systemDark)
     }
 
@@ -31,13 +38,13 @@ enum AppIcon {
         if s.hasPrefix("Clear") {
             return dark
                 ? glass(body: "#000000", bodyAlpha: 0.3, sheen: 0.16, glyph: "#FFFFFF", glyphAlpha: 0.88)
-                : glass(body: "#FFFFFF", bodyAlpha: 0.42, sheen: 0.35, glyph: "#26272C", glyphAlpha: 0.78)
+                : glass(body: "#FFFFFF", bodyAlpha: 0.45, sheen: 0.35, glyph: "#26272C", glyphAlpha: 0.85)
         }
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
             return dark
                 ? glass(body: "#000000", bodyAlpha: 0.42, sheen: 0.14, glyph: mix(tint, "#FFFFFF", 0.6), glyphAlpha: 0.8)
-                : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.7, sheen: 0.35, glyph: mix(tint, "#000000", 0.3), glyphAlpha: 0.85)
+                : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.72, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
         }
         return Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
     }
@@ -57,14 +64,24 @@ enum AppIcon {
               <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
             </linearGradient>
             <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/>
-              <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.06"/>
-              <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.16"/>
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/>
+              <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.08"/>
+              <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.22"/>
             </linearGradient>
+            <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+              <stop offset="1" stop-color="#000000" stop-opacity="0.18"/>
+            </linearGradient>
+            <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
           </defs>
           <rect x="100" y="100" width="824" height="824" rx="186" fill="\(body)" fill-opacity="\(bodyAlpha)"/>
           <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sheen)"/>
-          <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#rim)" stroke-width="4"/>
+          <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#shade)"/>
+          <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+          <g filter="url(#soft)" opacity="\(bodyAlpha < 0.5 && body == "#FFFFFF" || glyphIsDark(g) ? 0.1 : 0.35)">
+            <rect x="214" y="288" width="556" height="372" rx="40" fill="#000000"/>
+            <rect x="572" y="426" width="214" height="390" rx="52" fill="#000000"/>
+          </g>
           <path d="M436 630 h96 l18 60 h-132 z" fill="\(g)" fill-opacity="\(a * 0.6)"/>
           <rect x="392" y="686" width="184" height="18" rx="9" fill="\(g)" fill-opacity="\(a * 0.6)"/>
           <path d="\(rr(206, 262, 556, 372, 40)) \(rr(230, 286, 508, 324, 22))" fill-rule="evenodd" fill="\(g)" fill-opacity="\(a)"/>
@@ -76,6 +93,12 @@ enum AppIcon {
         </svg>
         """
         return NSImage(data: Data(svg.utf8))
+    }
+
+    /// A dark glyph sits on pale glass, which needs only a faint shadow (a strong one muddies it).
+    private static func glyphIsDark(_ hex: String) -> Bool {
+        let v = Int(hex.dropFirst(), radix: 16) ?? 0
+        return Double(v >> 16 & 255) * 0.299 + Double(v >> 8 & 255) * 0.587 + Double(v & 255) * 0.114 < 128
     }
 
     /// macOS's icon tint colours, by the names it stores.
@@ -109,6 +132,7 @@ enum AppIcon {
 
     /// `DeskReach --icons <folder>`: writes every style's icon as PNG, to check them without changing settings.
     static func writePreviews(to folder: String) {
+        tintName = readSetting().tint
         for (s, dark) in [("Regular", false), ("Regular", true), ("Clear", false), ("Clear", true), ("Tinted", false), ("Tinted", true)] {
             guard let tiff = image(style: s, dark: dark)?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
                   let png = rep.representation(using: .png, properties: [:]) else { continue }

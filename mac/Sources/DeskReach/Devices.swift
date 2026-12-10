@@ -107,7 +107,7 @@ final class DeviceFinder: ObservableObject {
     }
 
     /// The phone app bundled in this Mac app (android/app/build.gradle.kts versionCode). Keep them in step.
-    static let phoneAppVersion = 4
+    static let phoneAppVersion = 5
 
     /// Installs the phone side if it's missing or older than the one bundled (build-app.sh puts it inside).
     static func ensureInstalled(_ serial: String) {
