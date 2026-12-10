@@ -2,7 +2,7 @@
 
 All notable changes to DeskReach.
 
-## Unreleased
+## 0.3.0 — 2026-12-10
 
 ### New
 - **DeskReach for Windows (preview):** a native Windows 10/11 app (WinUI 3) on the same phone app and protocol.

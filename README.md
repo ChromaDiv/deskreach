@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://github.com/ChromaDiv/deskreach/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ChromaDiv/deskreach?style=flat-square&label=release&color=17C98B"></a>
   <img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-22252C?style=flat-square&logo=apple">
-  <img alt="Windows 10 or 11, preview" src="https://img.shields.io/badge/Windows-preview-22252C?style=flat-square&logo=windows">
+  <img alt="Windows 10 or 11, preview" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20preview-22252C?style=flat-square&logo=windows">
   <img alt="Android 11 or later" src="https://img.shields.io/badge/Android-11%2B-22252C?style=flat-square&logo=android">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-22252C?style=flat-square"></a>
 </p>
@@ -155,7 +155,9 @@ DeskReach also runs on Windows 10 and 11, as a native app built on the same phon
 - **Resizing keeps the phone's shape,** and Ctrl+9 shows it at its real physical size.
 - **Cable or Wi‑Fi,** switching by itself, with plug-in-once Wi‑Fi and **QR pairing**.
 
-You need adb: `winget install Google.PlatformTools`. See [Building](docs/BUILDING.md#windows-app).
+**Get it:** from the [latest release](https://github.com/ChromaDiv/deskreach/releases/latest), download **DeskReach-windows-x64.zip** (most PCs) or **DeskReach-windows-arm64.zip** (Snapdragon and other Arm PCs), unzip it anywhere and run **DeskReach.exe**. Nothing to install. It isn't code-signed yet, so the first time Windows may say it protected your PC: choose **More info ▸ Run anyway**.
+
+You also need adb: `winget install Google.PlatformTools`. Building it yourself: see [Building](docs/BUILDING.md#windows-app).
 
 <br clear="right">
 
