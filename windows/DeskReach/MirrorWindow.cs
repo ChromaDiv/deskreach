@@ -126,6 +126,11 @@ sealed class MirrorWindow : Window
         SetWindowLongPtr(phoneHwnd, -8 /* GWLP_HWNDPARENT */, WinRT.Interop.WindowNative.GetWindowHandle(frame));
         AppWindow.Changed += (_, a) => { if (a.DidPositionChange || a.DidSizeChange) FollowPhone(); };
         frame.AppWindow.Changed += (_, a) => { if (a.DidPositionChange) FollowFrame(); };
+        KeepShape.OnMoveLoop(WinRT.Interop.WindowNative.GetWindowHandle(frame), moving =>
+        {
+            dragStart = moving ? (frame.AppWindow.Position, AppWindow.Position) : null;
+            if (moving) shift = (0, 0); // put down somewhere new: the phone stays there when the bar hides
+        });
         FollowPhone();
         frame.AppWindow.Show(false);
         // Resizing keeps the phone's proportions, from every edge and corner.
@@ -142,7 +147,7 @@ sealed class MirrorWindow : Window
     bool chromeShown;
     double grow; // 0 frame hidden behind the phone … 1 bar and rail fully out
     bool animating, syncing;
-    Windows.Graphics.PointInt32 framePlaced; // where Windows actually put the frame last time we placed it
+    (Windows.Graphics.PointInt32 frame, Windows.Graphics.PointInt32 phone)? dragStart; // set while the user drags the bar
     long lastTick;
     (int x, int y) shift, phoneBase; // near the screen's top/left edge the phone moves aside this much; where it was
     Microsoft.UI.Dispatching.DispatcherQueueTimer? watch;
@@ -206,27 +211,21 @@ sealed class MirrorWindow : Window
         var (pos, size) = (AppWindow.Position, AppWindow.Size);
         syncing = true;
         frame.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(pos.X - ox, pos.Y - oy, size.Width + ox, size.Height + oy));
-        framePlaced = frame.AppWindow.Position;
         syncing = false;
     }
 
     /// The phone was resized or moved (not by the animation): the frame follows.
     void FollowPhone() { if (!syncing && !animating) PlaceFrame(grow); }
 
-    /// The frame was dragged by its bar: the phone comes along by the same amount, and stays where it's put.
-    /// (Compared with where Windows actually put the frame last time: it adjusts our requests slightly, and reports our
-    /// own moves a moment later, so a formula would mistake those for drags and chase its tail.)
+    /// The frame is being dragged by its bar (only between Windows' start-drag and end-drag signals, so the app's own
+    /// placements, and Windows' small adjustments to them, never count): the phone comes along by the same amount.
     void FollowFrame()
     {
-        if (syncing || animating || grow < 1) return;
+        if (dragStart is not { } d) return;
         var f = frame.AppWindow.Position;
-        int mx = f.X - framePlaced.X, my = f.Y - framePlaced.Y;
-        if (mx == 0 && my == 0) return;
-        framePlaced = f;
         syncing = true;
-        AppWindow.Move(new Windows.Graphics.PointInt32(AppWindow.Position.X + mx, AppWindow.Position.Y + my));
+        AppWindow.Move(new Windows.Graphics.PointInt32(d.phone.X + f.X - d.frame.X, d.phone.Y + f.Y - d.frame.Y));
         syncing = false;
-        shift = (0, 0);
     }
 
     bool CursorInWindow()
@@ -252,10 +251,8 @@ sealed class MirrorWindow : Window
     {
         var b = new Button { Content = Ui.Glyph(glyph, 10), Width = 46, Height = TitleH, Padding = new Thickness(0), CornerRadius = new CornerRadius(0),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
-        b.Resources["ButtonBackgroundPointerOver"] = close ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C)) : Application.Current.Resources["SubtleFillColorSecondaryBrush"];
-        b.Resources["ButtonBackgroundPressed"] = close ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA8, 0x25, 0x18)) : Application.Current.Resources["SubtleFillColorTertiaryBrush"];
-        if (close) b.Resources["ButtonForegroundPointerOver"] = b.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
-        b.Resources["ButtonBorderBrushPointerOver"] = b.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        if (close) Hover(b, 0xFFC42B1C, 0xFFA82518, 0xFFC42B1C, 0xFFA82518, white: true); // red, like Windows' close
+        else Hover(b, 0x1FFFFFFF, 0x14FFFFFF, 0x12000000, 0x0B000000);
         ToolTipService.SetToolTip(b, tip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
         b.Click += (_, _) => a();
@@ -340,14 +337,29 @@ sealed class MirrorWindow : Window
         return g;
     }
 
+    /// Hover and press backgrounds for each mode (ARGB): kept per button in theme dictionaries, so Windows switches them
+    /// with light/dark mode. The app-wide defaults are too faint on the frame's glass and fixed to the theme at start.
+    static void Hover(Button b, uint darkHover, uint darkPress, uint lightHover, uint lightPress, bool white = false)
+    {
+        static SolidColorBrush B(uint c) => new(Windows.UI.Color.FromArgb((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c));
+        foreach (var (theme, hover, press) in new[] { ("Dark", darkHover, darkPress), ("Light", lightHover, lightPress) })
+        {
+            var d = new ResourceDictionary
+            {
+                ["ButtonBackgroundPointerOver"] = B(hover), ["ButtonBackgroundPressed"] = B(press),
+                ["ButtonBorderBrushPointerOver"] = B(0), ["ButtonBorderBrushPressed"] = B(0),
+            };
+            if (white) d["ButtonForegroundPointerOver"] = d["ButtonForegroundPressed"] = B(0xFFFFFFFF);
+            b.Resources.ThemeDictionaries[theme] = d;
+        }
+    }
+
     /// A Windows 11 navigation-rail button: square-ish, rounded, subtle hover.
     Button RailButton(string glyph, string tip, Action a)
     {
         var b = new Button { Content = Ui.Glyph(glyph, 16), Width = 40, Height = 40, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
             HorizontalAlignment = HorizontalAlignment.Center, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
-        foreach (var (key, res) in new[] { ("ButtonBackgroundPointerOver", "SubtleFillColorSecondaryBrush"), ("ButtonBackgroundPressed", "SubtleFillColorTertiaryBrush") })
-            b.Resources[key] = Application.Current.Resources[res];
-        b.Resources["ButtonBorderBrushPointerOver"] = b.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        Hover(b, 0x24FFFFFF, 0x18FFFFFF, 0x14000000, 0x0C000000); // a clear tint on the frame's glass, in either mode
         ToolTipService.SetToolTip(b, tip);
         ToolTipService.SetPlacement(b, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Right);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);

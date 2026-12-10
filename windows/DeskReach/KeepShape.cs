@@ -58,4 +58,17 @@ static partial class KeepShape
         alive.Add(proc);
         SetWindowSubclass(hwnd, proc, 1, 0);
     }
+
+    /// Calls back when the user starts (true) or ends (false) dragging or resizing the window (the system move loop).
+    public static void OnMoveLoop(nint hwnd, Action<bool> moving)
+    {
+        SubclassProc proc = (h, msg, wp, lp, id, data) =>
+        {
+            if (msg == WM_ENTERSIZEMOVE) moving(true);
+            else if (msg == 0x0232 /* WM_EXITSIZEMOVE */) moving(false);
+            return DefSubclassProc(h, msg, wp, lp);
+        };
+        alive.Add(proc);
+        SetWindowSubclass(hwnd, proc, 2, 0);
+    }
 }
