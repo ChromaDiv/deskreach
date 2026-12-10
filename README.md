@@ -145,7 +145,7 @@ Every command is also in the **View** menu.
 
 ## Windows (preview)
 
-DeskReach also runs on Windows 10 and 11, as a native app with the same phone app underneath: your phone in a window with Android's buttons in a rail down its left side, resizing that keeps the phone's shape, real touch and typing, and cable or Wi‑Fi switching by itself. Shortcuts use Ctrl where the Mac uses ⌘. You need adb: `winget install Google.PlatformTools`. QR pairing isn't in the Windows app yet: plug in once instead. See [Building](docs/BUILDING.md#windows-app).
+DeskReach also runs on Windows 10 and 11, as a native app with the same phone app underneath: your phone in a window that's just the phone until you point at its top or left edge, when a bar and a rail of Android's buttons slide in (as on the Mac), resizing that keeps the phone's shape, real touch and typing, and cable or Wi‑Fi switching by itself. Shortcuts use Ctrl where the Mac uses ⌘. You need adb: `winget install Google.PlatformTools`. QR pairing isn't in the Windows app yet: plug in once instead. See [Building](docs/BUILDING.md#windows-app).
 
 ## How it compares
 

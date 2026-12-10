@@ -17,7 +17,7 @@ namespace DeskReach;
 /// and the window follows the phone when the cable is plugged in or pulled.
 sealed class MirrorWindow : Window
 {
-    const double TitleH = 32, Rail = 52, Edge = 6; // standard title bar; button rail on the left; margin right and below
+    const double TitleH = 36, Rail = 52; // the bar and rail that appear over the phone's top and left edges on hover
     readonly PickerWindow picker;
     Device device;
     readonly MediaPlayer player = new() { RealTimePlayback = true, AutoPlay = true, IsMuted = true };
@@ -37,31 +37,39 @@ sealed class MirrorWindow : Window
     {
         this.picker = picker;
         device = d;
-        Ui.Setup(this, d.Name, 380, (380 - Rail - Edge) * videoH / videoW + TitleH + Edge);
-        if (AppWindow.Presenter is OverlappedPresenter p) p.IsMaximizable = false; // a phone-shaped window can't fill a screen
+        Ui.Setup(this, d.Name, 340, 340 * videoH / videoW);
+        // Just the phone: no system title bar (its buttons would always show and catch taps), but a resizable border.
+        ExtendsContentIntoTitleBar = false;
+        if (AppWindow.Presenter is OverlappedPresenter p) { p.IsMaximizable = false; p.SetBorderAndTitleBar(true, false); }
 
-        // A thin standard title bar (name, drag area, Windows' own buttons) and Android's buttons in a rail on the left.
-        var tb = AppWindow.TitleBar;
-        tb.ButtonBackgroundColor = tb.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
-        tb.ButtonHoverBackgroundColor = ((SolidColorBrush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]).Color;
-        tb.ButtonPressedBackgroundColor = ((SolidColorBrush)Application.Current.Resources["SubtleFillColorTertiaryBrush"]).Color;
-        var title = new Grid { Height = TitleH, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-        var name = Ui.Text(d.Name, 12, opacity: 0.8);
+        // Like the Mac app: the chrome stays hidden, and appears over the phone's edges when the pointer is at the top or left.
+        var glass = new Microsoft.UI.Xaml.Media.AcrylicBrush
+        {
+            TintColor = Windows.UI.Color.FromArgb(255, 0x1E, 0x21, 0x26), TintOpacity = 0.55, TintLuminosityOpacity = 0.7,
+            FallbackColor = Windows.UI.Color.FromArgb(235, 0x1E, 0x21, 0x26),
+        };
+        title = new Grid { Height = TitleH, VerticalAlignment = VerticalAlignment.Top, Background = glass, RequestedTheme = ElementTheme.Dark,
+            ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
+        var name = Ui.Text(d.Name, 12, opacity: 0.85);
         name.VerticalAlignment = VerticalAlignment.Center;
-        name.Margin = new Thickness(14, 0, 0, 0);
+        name.Margin = new Thickness(Rail + 4, 0, 0, 0);
         title.Children.Add(name);
-        Activated += (_, e) => name.Opacity = e.WindowActivationState == WindowActivationState.Deactivated ? 0.45 : 0.8;
+        windowButtons = new StackPanel { Orientation = Orientation.Horizontal };
+        windowButtons.Children.Add(CaptionButton("\uE921", "Minimize", () => (AppWindow.Presenter as OverlappedPresenter)?.Minimize(), false));
+        windowButtons.Children.Add(CaptionButton("\uE8BB", "Close", Close, true));
+        Grid.SetColumn(windowButtons, 1);
+        title.Children.Add(windowButtons);
 
         var nav = new StackPanel { Spacing = 4 };
         nav.Children.Add(RailButton("\uE72B", "Back (Esc)", () => Key(Wire.Key.Back)));
         nav.Children.Add(RailButton("\uE80F", "Home (Ctrl+1)", () => Key(Wire.Key.Home)));
         nav.Children.Add(RailButton("\uE7C4", "Recent apps (Ctrl+2)", () => Key(Wire.Key.Recents)));
-        nav.Children.Add(new Border { Height = 1, Width = 20, Margin = new Thickness(0, 4, 0, 4), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
+        nav.Children.Add(new Border { Height = 1, Width = 20, Margin = new Thickness(0, 4, 0, 4), Background = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255)) });
         nav.Children.Add(RailButton("\uF0E2", "App drawer (Ctrl+3)", () => Key(Wire.Key.Apps)));
         nav.Children.Add(RailButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
         var power = RailButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen);
         power.VerticalAlignment = VerticalAlignment.Bottom;
-        var rail = new Grid { Width = Rail, Padding = new Thickness(0, 2, 0, 8) };
+        rail = new Grid { Width = Rail, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, TitleH + 4, 0, 8), Background = glass, RequestedTheme = ElementTheme.Dark };
         rail.Children.Add(nav);
         rail.Children.Add(power);
 
@@ -75,25 +83,21 @@ sealed class MirrorWindow : Window
         foreach (FrameworkElement e in center.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
         status.TextAlignment = TextAlignment.Center;
         overlay.Children.Add(center);
-        var body = new Grid { Margin = new Thickness(0, 0, Edge, Edge) };
+        var body = new Grid();
         body.Children.Add(screen);
         body.Children.Add(overlay);
         body.Children.Add(touch);
 
-        var root = new Grid
-        {
-            RowDefinitions = { new() { Height = GridLength.Auto }, new() },
-            ColumnDefinitions = { new() { Width = GridLength.Auto }, new() },
-        };
-        Grid.SetColumnSpan(title, 2);
-        root.Children.Add(title);
-        Grid.SetRow(rail, 1);
-        root.Children.Add(rail);
-        Grid.SetRow(body, 1);
-        Grid.SetColumn(body, 1);
+        var root = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Black) };
         root.Children.Add(body);
+        root.Children.Add(rail);
+        root.Children.Add(title);
         Content = root;
-        SetTitleBar(title);
+        foreach (var e in new FrameworkElement[] { title, rail }) { e.Opacity = 0; e.IsHitTestVisible = false; e.RenderTransform = new TranslateTransform(); }
+        root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => Hover(e.GetCurrentPoint(root).Position)), true);
+        root.PointerExited += (_, _) => ShowChrome(false);
+        title.SizeChanged += (_, _) => DragRegion();
+
 
         touch.PointerPressed += Pressed;
         touch.PointerMoved += Moved;
@@ -110,6 +114,68 @@ sealed class MirrorWindow : Window
             () => (int)(MinWidth() * Ui.Scale(this)));
         Say("Connecting…");
         Connect(d);
+    }
+
+    Grid title = null!, rail = null!;
+    StackPanel windowButtons = null!;
+    bool chromeShown;
+
+    /// The chrome appears when the pointer reaches the top or left edge, and goes when it moves onto the phone or
+    /// off the window. Never mid-swipe: a drag on the phone is a swipe, not a reach for the buttons.
+    void Hover(Windows.Foundation.Point p)
+    {
+        if (down) return;
+        if (p.Y < TitleH || p.X < Rail) ShowChrome(true);
+        else if (p.X > Rail + 16 && p.Y > TitleH + 16) ShowChrome(false);
+    }
+
+    void ShowChrome(bool show)
+    {
+        if (show == chromeShown) return;
+        chromeShown = show;
+        // 200 ms in, 170 ms out, as on the Mac; the bar slides down and the rail slides in from the left.
+        var ms = show ? 200 : 170;
+        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        void Animate(DependencyObject target, string prop, double to)
+        {
+            var an = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = to, Duration = TimeSpan.FromMilliseconds(ms),
+                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = show ? Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut : Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn } };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(an, target);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(an, prop);
+            sb.Children.Add(an);
+        }
+        Animate(title, "Opacity", show ? 1 : 0);
+        Animate(rail, "Opacity", show ? 1 : 0);
+        Animate(title.RenderTransform, "Y", show ? 0 : -8);
+        Animate(rail.RenderTransform, "X", show ? 0 : -8);
+        sb.Begin();
+        title.IsHitTestVisible = rail.IsHitTestVisible = show;
+        DragRegion();
+    }
+
+    /// While the bar shows, it drags the window (except its buttons); hidden, nothing catches the phone's touches.
+    void DragRegion()
+    {
+        var src = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+        if (!chromeShown || title.XamlRoot == null) { src.ClearRegionRects(NonClientRegionKind.Caption); return; }
+        var k = title.XamlRoot.RasterizationScale;
+        var w = title.ActualWidth - windowButtons.ActualWidth - Rail;
+        src.SetRegionRects(NonClientRegionKind.Caption, [new Windows.Graphics.RectInt32((int)(Rail * k), 0, (int)(Math.Max(w, 0) * k), (int)(TitleH * k))]);
+    }
+
+    /// Minimize and close, drawn like Windows' own caption buttons (close turns red).
+    Button CaptionButton(string glyph, string tip, Action a, bool close)
+    {
+        var b = new Button { Content = Ui.Glyph(glyph, 10), Width = 46, Height = TitleH, Padding = new Thickness(0), CornerRadius = new CornerRadius(0),
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+        b.Resources["ButtonBackgroundPointerOver"] = close ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC4, 0x2B, 0x1C)) : Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+        b.Resources["ButtonBackgroundPressed"] = close ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA8, 0x25, 0x18)) : Application.Current.Resources["SubtleFillColorTertiaryBrush"];
+        if (close) b.Resources["ButtonForegroundPointerOver"] = b.Resources["ButtonForegroundPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White);
+        b.Resources["ButtonBorderBrushPointerOver"] = b.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        ToolTipService.SetToolTip(b, tip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
+        b.Click += (_, _) => a();
+        return b;
     }
 
     /// A Windows 11 navigation-rail button: square-ish, rounded, subtle hover.
@@ -269,22 +335,18 @@ sealed class MirrorWindow : Window
     // MARK: Size
 
     /// The size the window opens at: the phone at three-quarters of the screen's height.
-    void ActualSize() => Size((Ui.WorkArea(this).h * 0.78 - TitleH - Edge) / videoH);
+    void ActualSize() => Size(Ui.WorkArea(this).h * 0.78 / videoH);
 
     void Zoom(double f) => Size((touch.ActualHeight > 0 ? touch.ActualHeight : 600) * f / videoH);
 
-    /// Never narrower than the title bar needs: the phone's name and Windows' caption buttons (their real width, from Windows).
-    double MinWidth()
-    {
-        var caption = AppWindow.TitleBar.RightInset / Ui.Scale(this);
-        return 100 + (caption > 0 ? caption : 138);
-    }
+    /// Never narrower than the bar needs: the rail, the phone's name, minimize and close.
+    static double MinWidth() => Rail + 80 + 92;
 
     void Size(double k)
     {
         var (aw, ah) = Ui.WorkArea(this);
-        k = Math.Min(Math.Max(k, (MinWidth() - Rail - Edge) / videoW), (ah - TitleH - Edge) / videoH);
-        Ui.Resize(this, videoW * k + Rail + Edge, videoH * k + TitleH + Edge);
+        k = Math.Min(Math.Max(k, MinWidth() / videoW), ah / videoH);
+        Ui.Resize(this, videoW * k, videoH * k);
         // Window frames differ between Windows versions and scales: once laid out, measure the picture area and
         // correct the height so it matches the phone's shape exactly.
         void Fix(object? _, object __)
