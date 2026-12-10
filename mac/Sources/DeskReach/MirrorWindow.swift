@@ -537,11 +537,25 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         return size(width: w)
     }
 
+    /// Resizes DeskReach didn't make (macOS window tiling when the window is dragged to a screen edge, Mission
+    /// Control, other apps) can stretch the window off the phone's shape, leaving black bars beside the picture.
+    /// Then it takes the largest phone-shaped size that fits in the space it was given, centred there.
+    private func keepPhoneShape() {
+        let f = window.frame, s = video.videoSize
+        let widthForHeight = (f.height - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge
+        guard abs(widthForHeight - f.width) > 1 else { return }
+        let n = widthForHeight < f.width
+            ? NSSize(width: widthForHeight, height: f.height)
+            : NSSize(width: f.width, height: (f.width - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge)
+        window.setFrame(NSRect(x: f.midX - n.width / 2, y: f.midY - n.height / 2, width: n.width, height: n.height), display: true)
+    }
+
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false } // double-clicking the bar
 
     func windowDidResize(_ n: Notification) {
         layout()
         window.invalidateShadow() // the see-through window's shadow is drawn from its visible shape
+        if !window.inLiveResize { keepPhoneShape() }
     }
     // AppKit puts the window buttons back in their default place when the window gains or loses focus.
     func windowDidBecomeKey(_ n: Notification) { layout() }
