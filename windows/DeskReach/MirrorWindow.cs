@@ -259,7 +259,7 @@ sealed class MirrorWindow : Window
     /// running up it. Redrawn as the window's height changes; the name hides when there isn't room for it.
     static Grid Brand(FrameworkElement above)
     {
-        const double Cut = Rail; // the join falls 45° from the rail's left edge to its right
+        const double Cut = Rail, Span = 40; // the join rises 45° to the right; the blend reaches Span above and below it
         var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
         // No hard line at the join: along the diagonal the graphite turns into a jade glow, then settles into deep jade.
         var fill = new LinearGradientBrush
@@ -269,7 +269,7 @@ sealed class MirrorWindow : Window
             {
                 new GradientStop { Color = Windows.UI.Color.FromArgb(0, 0x1B, 0x7A, 0x5E), Offset = 0 },    // graphite, at the join
                 new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x1B, 0x7A, 0x5E), Offset = 0.06 }, // soft jade (set in Lay)
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x5C, 0x48), Offset = 0.3 },  // forest jade
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x5C, 0x48), Offset = 0.45 }, // forest jade
                 new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0E, 0x3B, 0x30), Offset = 0.7 },
                 new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0B, 0x26, 0x20), Offset = 1 },    // near-black jade
             },
@@ -289,16 +289,17 @@ sealed class MirrorWindow : Window
             double w = g.ActualWidth, h = g.ActualHeight;
             if (w <= 0 || h <= 0) return;
             double top = TitleH + 2 + above.ActualHeight + 18; // below the last button
-            panel.Points = [new(0, top), new(w, top + Cut), new(w, h), new(0, h)];
+            double t0 = top - Span; // the blend starts above the join, in the graphite
+            panel.Points = [new(0, t0 + Cut), new(w, t0), new(w, h), new(0, h)];
             // The gradient runs across the diagonal (perpendicular to it), from the join down to the bottom corner.
-            double nx = -Cut, ny = w, n = Math.Sqrt(nx * nx + ny * ny);
+            double nx = Cut, ny = w, n = Math.Sqrt(nx * nx + ny * ny);
             (nx, ny) = (nx / n, ny / n);
-            var (mx, my) = (w / 2, top + Cut / 2);
-            // (A shape's gradient is placed from the shape's own top-left, which is the join's top: y = top.)
-            fill.StartPoint = new Windows.Foundation.Point(mx, my - top);
+            var (mx, my) = (w / 2, t0 + Cut / 2);
+            // (A shape's gradient is placed from the shape's own top-left: y = t0.)
+            fill.StartPoint = new Windows.Foundation.Point(mx, my - t0);
             double reach = (0 - mx) * nx + (h - my) * ny; // to the far bottom corner
-            fill.EndPoint = new Windows.Foundation.Point(mx + nx * reach, my + ny * reach - top);
-            fill.GradientStops[1].Offset = Math.Min(0.3, 28 / Math.Max(reach, 1)); // the blend: ~28 px, right at the diagonal
+            fill.EndPoint = new Windows.Foundation.Point(mx + nx * reach, my + ny * reach - t0);
+            fill.GradientStops[1].Offset = Math.Min(0.4, 2 * Span * ny / Math.Max(reach, 1)); // fully jade Span below the join
             name.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var (len, thick) = (name.DesiredSize.Width, name.DesiredSize.Height);
             double bottom = h - 60; // above the power button
