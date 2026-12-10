@@ -29,6 +29,16 @@ enum AppIcon {
 
     private static var tintName = ""
 
+    /// One line per icon change in ~/Library/Logs/DeskReach/icon.log, to see what macOS reports when styles change.
+    static func log(_ line: String) {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DeskReach")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("icon.log")
+        let entry = Data("\(ISO8601DateFormatter().string(from: Date())) \(line)\n".utf8)
+        if let h = try? FileHandle(forWritingTo: file) { h.seekToEndOfFile(); h.write(entry); try? h.close() }
+        else { try? entry.write(to: file) }
+    }
+
     static func image(style s: String, tint: String, systemDark: Bool) -> NSImage? {
         tintName = tint
         return image(style: s, dark: s.hasSuffix("Dark") ? true : s.hasSuffix("Light") ? false : systemDark)
@@ -45,7 +55,7 @@ enum AppIcon {
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
             return dark
-                ? glass(body: "#000000", bodyAlpha: 0.66, sheen: 0.14, glyph: mix(tint, "#FFFFFF", 0.6), glyphAlpha: 0.85)
+                ? glass(body: "#000000", bodyAlpha: 0.3, sheen: 0.16, glyph: mix(tint, "#FFFFFF", 0.62), glyphAlpha: 0.85)
                 : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.88, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
         }
         return Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")

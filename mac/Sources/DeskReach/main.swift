@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let key = "\(style)|\(tint)|\(systemDark)"
                 guard key != self.iconKey else { return }
                 self.iconKey = key
+                AppIcon.log("icon style \(style.isEmpty ? "(none)" : style), tint \(tint.isEmpty ? "(none)" : tint), dark mode \(systemDark)")
                 NSApp.applicationIconImage = AppIcon.image(style: style, tint: tint, systemDark: systemDark)
             }
         }
