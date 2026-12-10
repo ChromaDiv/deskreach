@@ -426,15 +426,20 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Keeps the phone's shape whichever edge or corner is dragged: the side that moved more leads.
+    /// Width leads unless only the height is being dragged (top or bottom edge). Deciding by "which changed
+    /// more" flip-flopped on diagonal drags and made the window twitch.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         let s = video.videoSize, now = sender.frame.size
-        if abs(frameSize.width - now.width) >= abs(frameSize.height - now.height) {
+        if frameSize.width != now.width {
             return NSSize(width: frameSize.width, height: (frameSize.width - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge)
         }
         return NSSize(width: (frameSize.height - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: frameSize.height)
     }
 
-    func windowDidResize(_ n: Notification) { layout() }
+    func windowDidResize(_ n: Notification) {
+        layout()
+        window.invalidateShadow() // the see-through window's shadow is drawn from its visible shape
+    }
     // AppKit puts the window buttons back in their default place when the window gains or loses focus.
     func windowDidBecomeKey(_ n: Notification) { layout() }
     func windowDidResignKey(_ n: Notification) { layout() }

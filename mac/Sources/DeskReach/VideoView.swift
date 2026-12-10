@@ -34,12 +34,19 @@ final class VideoView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
         screen.contentsGravity = .resizeAspect
         screen.frame = bounds
-        screen.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        // No implicit animation: otherwise the picture slides and stretches a quarter-second behind the
+        // window while it's being resized. The frame follows the view in layout() instead.
+        screen.actions = ["bounds": NSNull(), "position": NSNull(), "frame": NSNull(), "contents": NSNull()]
         layer?.addSublayer(screen)
         decoder.onFrame = { [weak self] in self?.present($0) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        screen.frame = bounds // follow every size change at once (no implicit animation: see init)
+    }
 
     // MARK: Video
 
