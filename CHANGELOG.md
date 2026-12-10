@@ -5,7 +5,7 @@ All notable changes to DeskReach.
 ## Unreleased
 
 ### New
-- **DeskReach for Windows (preview).** A native Windows 11 app (WinUI 3, Mica) with the same phone app and protocol: the phone in a window, hardware video decoding, real touch, scroll and typing, Android's buttons in the title bar, Ctrl shortcuts, cable and Wi‑Fi with automatic switching, and plug-in-once Wi‑Fi. Builds for Arm64 and x64. Not yet: QR pairing and the connecting animation.
+- **DeskReach for Windows (preview).** A native Windows 11 app (WinUI 3, Mica) with the same phone app and protocol: the phone in a window, hardware video decoding, real touch, scroll and typing, Android's buttons in a rail on the left (with a thin standard title bar, so nothing collides with Windows' own buttons), resizing from any edge or corner that keeps the phone's shape and stops at the screen's edge, Ctrl shortcuts, cable and Wi‑Fi with automatic switching, and plug-in-once Wi‑Fi. Builds for Arm64 and x64. Not yet: QR pairing and the connecting animation.
 
 ## 0.2.0 — 2026-12-10
 

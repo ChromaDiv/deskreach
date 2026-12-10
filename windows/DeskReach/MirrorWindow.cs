@@ -17,7 +17,7 @@ namespace DeskReach;
 /// and the window follows the phone when the cable is plugged in or pulled.
 sealed class MirrorWindow : Window
 {
-    const double Bar = 44;
+    const double TitleH = 32, Rail = 52, Edge = 6; // standard title bar; button rail on the left; margin right and below
     readonly PickerWindow picker;
     Device device;
     readonly MediaPlayer player = new() { RealTimePlayback = true, AutoPlay = true, IsMuted = true };
@@ -37,21 +37,33 @@ sealed class MirrorWindow : Window
     {
         this.picker = picker;
         device = d;
-        Ui.Setup(this, d.Name, 380, 380 * videoH / videoW * 0.98 + Bar);
+        Ui.Setup(this, d.Name, 380, (380 - Rail - Edge) * videoH / videoW + TitleH + Edge);
         if (AppWindow.Presenter is OverlappedPresenter p) p.IsMaximizable = false; // a phone-shaped window can't fill a screen
 
-        var bar = new Grid { Height = Bar, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() } };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        buttons.Children.Add(BarButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen));
-        buttons.Children.Add(BarButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
-        buttons.Children.Add(BarButton("\uE72B", "Back (Esc)", () => Key(Wire.Key.Back)));
-        buttons.Children.Add(BarButton("\uE80F", "Home (Ctrl+1)", () => Key(Wire.Key.Home)));
-        buttons.Children.Add(BarButton("\uE7C4", "Recent apps (Ctrl+2)", () => Key(Wire.Key.Recents)));
-        buttons.Children.Add(BarButton("\uF0E2", "App drawer (Ctrl+3)", () => Key(Wire.Key.Apps)));
-        bar.Children.Add(buttons);
-        var drag = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-        Grid.SetColumn(drag, 1);
-        bar.Children.Add(drag);
+        // A thin standard title bar (name, drag area, Windows' own buttons) and Android's buttons in a rail on the left.
+        var tb = AppWindow.TitleBar;
+        tb.ButtonBackgroundColor = tb.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        tb.ButtonHoverBackgroundColor = ((SolidColorBrush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]).Color;
+        tb.ButtonPressedBackgroundColor = ((SolidColorBrush)Application.Current.Resources["SubtleFillColorTertiaryBrush"]).Color;
+        var title = new Grid { Height = TitleH, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        var name = Ui.Text(d.Name, 12, opacity: 0.8);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        name.Margin = new Thickness(14, 0, 0, 0);
+        title.Children.Add(name);
+        Activated += (_, e) => name.Opacity = e.WindowActivationState == WindowActivationState.Deactivated ? 0.45 : 0.8;
+
+        var nav = new StackPanel { Spacing = 4 };
+        nav.Children.Add(RailButton("\uE72B", "Back (Esc)", () => Key(Wire.Key.Back)));
+        nav.Children.Add(RailButton("\uE80F", "Home (Ctrl+1)", () => Key(Wire.Key.Home)));
+        nav.Children.Add(RailButton("\uE7C4", "Recent apps (Ctrl+2)", () => Key(Wire.Key.Recents)));
+        nav.Children.Add(new Border { Height = 1, Width = 20, Margin = new Thickness(0, 4, 0, 4), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
+        nav.Children.Add(RailButton("\uF0E2", "App drawer (Ctrl+3)", () => Key(Wire.Key.Apps)));
+        nav.Children.Add(RailButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
+        var power = RailButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen);
+        power.VerticalAlignment = VerticalAlignment.Bottom;
+        var rail = new Grid { Width = Rail, Padding = new Thickness(0, 2, 0, 8) };
+        rail.Children.Add(nav);
+        rail.Children.Add(power);
 
         var screen = new MediaPlayerElement { Stretch = Stretch.Uniform, AreTransportControlsEnabled = false, IsHitTestVisible = false };
         screen.SetMediaPlayer(player);
@@ -63,20 +75,25 @@ sealed class MirrorWindow : Window
         foreach (FrameworkElement e in center.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
         status.TextAlignment = TextAlignment.Center;
         overlay.Children.Add(center);
-        var body = new Grid { Margin = new Thickness(6, 0, 6, 6) };
+        var body = new Grid { Margin = new Thickness(0, 0, Edge, Edge) };
         body.Children.Add(screen);
         body.Children.Add(overlay);
         body.Children.Add(touch);
 
-        var root = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() } };
-        root.Children.Add(bar);
+        var root = new Grid
+        {
+            RowDefinitions = { new() { Height = GridLength.Auto }, new() },
+            ColumnDefinitions = { new() { Width = GridLength.Auto }, new() },
+        };
+        Grid.SetColumnSpan(title, 2);
+        root.Children.Add(title);
+        Grid.SetRow(rail, 1);
+        root.Children.Add(rail);
         Grid.SetRow(body, 1);
+        Grid.SetColumn(body, 1);
         root.Children.Add(body);
         Content = root;
-        SetTitleBar(drag);
-        // The bar sits in the title bar strip, which Windows otherwise keeps for dragging: let clicks through to the buttons.
-        buttons.SizeChanged += (_, _) => Passthrough(buttons);
-        buttons.LayoutUpdated += (_, _) => Passthrough(buttons);
+        SetTitleBar(title);
 
         touch.PointerPressed += Pressed;
         touch.PointerMoved += Moved;
@@ -87,30 +104,27 @@ sealed class MirrorWindow : Window
         root.KeyDown += KeyDowned;
         Activated += (_, _) => touch.Focus(FocusState.Programmatic);
         Closed += (_, _) => Stop();
+        // Resizing keeps the phone's proportions, from every edge and corner.
+        KeepShape.Attach(WinRT.Interop.WindowNative.GetWindowHandle(this), () => videoW / videoH,
+            () => (touch.ActualWidth * Ui.Scale(this), touch.ActualHeight * Ui.Scale(this)),
+            () => (int)(MinWidth() * Ui.Scale(this)));
         Say("Connecting…");
         Connect(d);
     }
 
-    Button BarButton(string glyph, string tip, Action a)
+    /// A Windows 11 navigation-rail button: square-ish, rounded, subtle hover.
+    Button RailButton(string glyph, string tip, Action a)
     {
-        var b = new Button { Content = Ui.Glyph(glyph, 15), Width = 34, Height = 32, Padding = new Thickness(0), CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+        var b = new Button { Content = Ui.Glyph(glyph, 16), Width = 40, Height = 40, Padding = new Thickness(0), CornerRadius = new CornerRadius(6),
+            HorizontalAlignment = HorizontalAlignment.Center, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+        foreach (var (key, res) in new[] { ("ButtonBackgroundPointerOver", "SubtleFillColorSecondaryBrush"), ("ButtonBackgroundPressed", "SubtleFillColorTertiaryBrush") })
+            b.Resources[key] = Application.Current.Resources[res];
+        b.Resources["ButtonBorderBrushPointerOver"] = b.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         ToolTipService.SetToolTip(b, tip);
+        ToolTipService.SetPlacement(b, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Right);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
         b.Click += (_, _) => { a(); touch.Focus(FocusState.Programmatic); };
         return b;
-    }
-
-    Windows.Graphics.RectInt32 passRect;
-    void Passthrough(FrameworkElement e)
-    {
-        if (e.XamlRoot == null) return;
-        var k = e.XamlRoot.RasterizationScale;
-        var r = e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
-        var rect = new Windows.Graphics.RectInt32((int)(r.X * k), (int)(r.Y * k), (int)(r.Width * k), (int)(r.Height * k));
-        if (rect.Equals(passRect)) return;
-        passRect = rect;
-        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, [rect]);
     }
 
     void Say(string s) { status.Text = s; overlay.Visibility = Visibility.Visible; }
@@ -255,18 +269,34 @@ sealed class MirrorWindow : Window
     // MARK: Size
 
     /// The size the window opens at: the phone at three-quarters of the screen's height.
-    void ActualSize() => Size((Ui.WorkArea(this).h * 0.78 - Bar) / videoH);
+    void ActualSize() => Size((Ui.WorkArea(this).h * 0.78 - TitleH - Edge) / videoH);
 
     void Zoom(double f) => Size((touch.ActualHeight > 0 ? touch.ActualHeight : 600) * f / videoH);
+
+    /// Never narrower than the title bar needs: the phone's name and Windows' caption buttons (their real width, from Windows).
+    double MinWidth()
+    {
+        var caption = AppWindow.TitleBar.RightInset / Ui.Scale(this);
+        return 100 + (caption > 0 ? caption : 138);
+    }
 
     void Size(double k)
     {
         var (aw, ah) = Ui.WorkArea(this);
-        // Never narrower than the bar: Android's buttons plus Windows' caption buttons (their real width, from Windows).
-        var caption = AppWindow.TitleBar.RightInset / Ui.Scale(this);
-        var min = 8 + 6 * 34 + 16 + (caption > 0 ? caption : 138);
-        k = Math.Min(Math.Max(k, (min - 12) / videoW), (ah - Bar - 6) / videoH);
-        Ui.Resize(this, videoW * k + 12, videoH * k + Bar + 6);
+        k = Math.Min(Math.Max(k, (MinWidth() - Rail - Edge) / videoW), (ah - TitleH - Edge) / videoH);
+        Ui.Resize(this, videoW * k + Rail + Edge, videoH * k + TitleH + Edge);
+        // Window frames differ between Windows versions and scales: once laid out, measure the picture area and
+        // correct the height so it matches the phone's shape exactly.
+        void Fix(object? _, object __)
+        {
+            touch.LayoutUpdated -= Fix;
+            double want = touch.ActualWidth * videoH / videoW, off = (want - touch.ActualHeight) * Ui.Scale(this);
+            Log($"size video={videoW}x{videoH} area={touch.ActualWidth:0.0}x{touch.ActualHeight:0.0} off={off:0.0}");
+            if (Math.Abs(off) < 1) return;
+            var c = AppWindow.Size;
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(c.Width, c.Height + (int)Math.Round(off)));
+        }
+        touch.LayoutUpdated += Fix;
     }
 
     // MARK: Input

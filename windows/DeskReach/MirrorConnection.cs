@@ -41,7 +41,7 @@ sealed class MirrorConnection(string host, int port, string token)
                 OnPacket?.Invoke((Wire.In)h[0], pts, body);
             }
         }
-        catch (Exception e) { End(e is AggregateException a ? a.InnerException?.Message ?? a.Message : e.Message); }
+        catch (Exception e) { if (e is not IOException and not SocketException and not AggregateException and not ObjectDisposedException) App.LogError(e); End(e is AggregateException a ? a.InnerException?.Message ?? a.Message : e.Message); }
     }
 
     readonly object sendLock = new();

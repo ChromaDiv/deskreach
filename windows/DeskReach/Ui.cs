@@ -27,7 +27,7 @@ static class Ui
     public static void Resize(Window w, double width, double height)
     {
         var s = Scale(w);
-        w.AppWindow.Resize(new SizeInt32((int)(width * s), (int)(height * s)));
+        w.AppWindow.ResizeClient(new SizeInt32((int)(width * s), (int)(height * s)));
     }
 
     /// The usable area of the display the window is on, in device-independent pixels.
