@@ -45,11 +45,17 @@ Apple's iPhone Mirroring puts your iPhone on your Mac. DeskReach does the same f
 
 <p align="center"><img src="docs/images/bar.png" width="560" alt="The top bar at three window widths"></p>
 
+## Download
+
+Get the latest **DeskReach for Mac** (`DeskReach-mac.zip`) and the **phone app** (`DeskReach-android.apk`) from [Releases](https://github.com/ChromaDiv/deskreach/releases/latest). You only need the Mac app: it installs the phone app itself the first time you connect. The APK is there if you'd rather install it yourself.
+
+The Mac app isn't notarised yet, so the first time, right-click DeskReach ▸ **Open**, or run `xattr -dr com.apple.quarantine DeskReach.app`. You also need adb: `brew install android-platform-tools`.
+
 ## Get started
 
 You need a Mac with macOS 14 or later, and an Android 11+ phone with **USB debugging** on (Settings ▸ About phone ▸ tap *Build number* 7 times, then Settings ▸ System ▸ Developer options ▸ USB debugging).
 
-1. Build the Mac app (see [Building](docs/BUILDING.md)) and open **DeskReach**.
+1. [Download](https://github.com/ChromaDiv/deskreach/releases/latest) or [build](docs/BUILDING.md) the Mac app, and open **DeskReach**.
 2. Plug your phone in and tap **Allow** on the "Allow USB debugging?" prompt.
 3. Click your phone in DeskReach. The first time, DeskReach installs its phone app for you.
 
@@ -95,6 +101,10 @@ docs/      the guides
 ## Status
 
 DeskReach is young and has been tested on a Pixel 8 (Android 17) and an Apple silicon Mac. Reports from other phones are very welcome.
+
+## License
+
+[MIT](LICENSE). Use it, change it, ship it.
 
 ---
 
