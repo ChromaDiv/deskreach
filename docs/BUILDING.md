@@ -1,8 +1,8 @@
 # Building DeskReach from source
 
-DeskReach builds with Apple's Command Line Tools and the Android SDK. Full Xcode isn't needed.
+DeskReach builds with Apple's Command Line Tools and the Android SDK; full Xcode isn't needed. The Windows app builds with the .NET 8 SDK alone; Visual Studio isn't needed.
 
-**Contents:** [Requirements](#requirements) · [Phone app](#phone-app) · [Mac app](#mac-app) · [Icons](#icons) · [Project layout](#project-layout) · [Debugging](#debugging)
+**Contents:** [Requirements](#requirements) · [Phone app](#phone-app) · [Mac app](#mac-app) · [Windows app](#windows-app) · [Icons](#icons) · [Project layout](#project-layout) · [Debugging](#debugging)
 
 ## Requirements
 
@@ -45,6 +45,23 @@ open build/DeskReach.app
 
 The self-test checks video parsing (H.264 and HEVC), the wire encoding, rate control (including that Wi‑Fi hiccups don't cut quality), and the window's resize and resize-handle geometry. It runs on every build.
 
+## Windows app
+
+The Windows app (preview) is C# with WinUI 3 and the Windows App SDK, in `windows/`. It speaks the same protocol to the same phone app as the Mac app; video is decoded in hardware by Windows' own media pipeline, in real-time mode.
+
+On Windows, with the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and the phone app built (copy `app-release.apk` to `windows/DeskReach/DeskReach.apk` so it ships with the app):
+
+```bat
+windows\build.cmd arm64
+windows\build.cmd x64
+```
+
+Each makes a self-contained folder in `windows\out\` that runs without installing anything else (about 63 MB zipped). Users need adb: `winget install Google.PlatformTools`, or an `adb` folder next to `DeskReach.exe`.
+
+If the PC has no HEVC decoder (Microsoft's HEVC Video Extensions), the app asks the phone for H.264.
+
+> **Developing on a Mac:** `windows/dev/` has helpers for a Parallels Windows 11 VM with the repo shared as `deskreach`: `vmbuild.sh` builds, `vmrun.sh` runs (opening the first phone), `vmpublish.sh` makes both zips, and `vmmouse.sh` clicks and drags inside the VM for testing.
+
 ## Icons
 
 The Mac icon is **artwork only**, with no background. macOS puts it on its own default background and restyles it for every Icon & widget style (Default, Dark, Clear, Tinted), as it does for any app.
@@ -69,6 +86,12 @@ mac/                         the Mac app (Swift, AppKit + SwiftUI)
     PickerView.swift, PairingView.swift, GlassWindow.swift, ConnectingView.swift
   build-app.sh
 design/                      icon sources and scripts
+windows/                     the Windows app (C#, WinUI 3), preview
+  DeskReach/
+    Wire.cs                  wire protocol and rate control
+    Adb.cs                   phones, adb, the phone server
+    MirrorConnection.cs, VideoSource.cs
+    PickerWindow.cs, MirrorWindow.cs
 docs/                        guides and screenshots
 ```
 
@@ -82,6 +105,9 @@ docs/                        guides and screenshots
 | `DR_PORT`, `DR_TOKEN` | Phone server | Run a second server alongside a live session |
 | `DR_CODEC=avc` | Phone server | Force H.264 |
 | `DR_DEBUG=1` | Phone server | Print encode timing |
+| `DR_DEBUG_INPUT=1` | Windows | Logs every touch and key sent (`%LOCALAPPDATA%\DeskReach\input.log`) |
+| `DR_OPEN=1` | Windows | Opens the first phone found, for testing |
+| `DR_CODEC=avc` | Windows | Ask the phone for H.264 even when HEVC can be decoded |
 
 Run the Mac app with a switch like this:
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Dev helper (run on the Mac): build release zips for Arm64 and x64 Windows in the VM, into windows/out/.
+prlctl exec "Windows 11" --current-user cmd /c "taskkill /im DeskReach.exe /f >nul 2>&1 & robocopy \\\\Mac\\deskreach\\windows C:\\dev\\deskreach-windows /MIR /NFL /NDL /NJH /NJS /XD bin obj out >nul & cd /d C:\\dev\\deskreach-windows & set PATH=%USERPROFILE%\\.dotnet;%PATH% & call build.cmd arm64 & call build.cmd x64 & powershell -NoProfile -Command \"Compress-Archive -Force out\\win-arm64\\* \\\\Mac\\deskreach\\windows\\out\\DeskReach-windows-arm64.zip; Compress-Archive -Force out\\win-x64\\* \\\\Mac\\deskreach\\windows\\out\\DeskReach-windows-x64.zip\"" 2>&1 | grep -E " error |FAILED" | sed 's/\[C:.*//' | sort -u

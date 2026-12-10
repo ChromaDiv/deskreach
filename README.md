@@ -16,6 +16,7 @@
 <p align="center">
   <a href="https://github.com/ChromaDiv/deskreach/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ChromaDiv/deskreach?style=flat-square&label=release&color=17C98B"></a>
   <img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-22252C?style=flat-square&logo=apple">
+  <img alt="Windows 10 or 11, preview" src="https://img.shields.io/badge/Windows-preview-22252C?style=flat-square&logo=windows">
   <img alt="Android 11 or later" src="https://img.shields.io/badge/Android-11%2B-22252C?style=flat-square&logo=android">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-22252C?style=flat-square"></a>
 </p>
@@ -141,6 +142,10 @@ Every command is also in the **View** menu.
 | ⌘D | Devices |
 
 <br clear="right">
+
+## Windows (preview)
+
+DeskReach also runs on Windows 10 and 11, as a native app with the same phone app underneath: your phone in a window with Android's buttons in the title bar, real touch and typing, and cable or Wi‑Fi switching by itself. Shortcuts use Ctrl where the Mac uses ⌘. You need adb: `winget install Google.PlatformTools`. QR pairing isn't in the Windows app yet: plug in once instead. See [Building](docs/BUILDING.md#windows-app).
 
 ## How it compares
 
