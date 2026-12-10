@@ -11,7 +11,7 @@ cp .build/release/DeskReach "$APP/Contents/MacOS/"
 cp Info.plist "$APP/Contents/"
 # The phone side, installed on phones that don't have it yet.
 mkdir -p "$APP/Contents/Resources"
-cp AppIcon.icns "$APP/Contents/Resources/" # made from design/icon.svg by design/make-icons.sh
+cp AppIcon.icns AppIconDark.icns "$APP/Contents/Resources/" # made from design/icon.svg by design/make-icons.sh
 cp ../android/app/build/outputs/apk/debug/app-debug.apk "$APP/Contents/Resources/DeskReach.apk"
 codesign --force --sign - "$APP"
 echo "built $APP"

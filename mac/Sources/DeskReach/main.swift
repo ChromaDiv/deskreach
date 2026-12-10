@@ -118,7 +118,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var picker: NSWindow!
     var mirrors: [MirrorWindowController] = []
 
+    private var appearanceWatch: NSKeyValueObservation?
+
+    /// Light or dark app icon, following the system appearance while DeskReach runs (Dock, app switcher).
+    /// shortcut: Finder and Launchpad keep the light icon; an asset catalog with both (compiled by Xcode's
+    /// actool) would switch those too.
+    private func matchIconToAppearance() {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        NSApp.applicationIconImage = Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
+        matchIconToAppearance()
+        appearanceWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.matchIconToAppearance() }
+        }
         NSApp.mainMenu = menu()
         picker = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 440),
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
