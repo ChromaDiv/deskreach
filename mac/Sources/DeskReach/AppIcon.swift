@@ -10,7 +10,7 @@ enum AppIcon {
     /// The current style and tint, e.g. ("RegularDark", "Graphite"), ("ClearAutomatic", ""). Asked of
     /// `defaults` each time: the in-process preferences cache can keep an old value after the setting changes
     /// (that left the dark icon showing in Light). Slow-ish, so call it off the main thread.
-    static func readSetting() -> (style: String, tint: String) {
+    static func readSetting() -> (style: String, tint: String, systemDark: Bool) {
         func read(_ key: String) -> String {
             let p = Process(), pipe = Pipe()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
@@ -22,7 +22,9 @@ enum AppIcon {
             p.waitUntilExit()
             return String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return (read("AppleIconAppearanceTheme"), read("AppleIconAppearanceTintColor"))
+        // Light or dark mode, also from the setting itself: with "switch automatically" on, an app's
+        // effectiveAppearance can say Dark while the Mac is in Light, which showed the dark icon in Light.
+        return (read("AppleIconAppearanceTheme"), read("AppleIconAppearanceTintColor"), read("AppleInterfaceStyle") == "Dark")
     }
 
     private static var tintName = ""
@@ -37,14 +39,14 @@ enum AppIcon {
         // sheen across the top and a light rim, and a light, slightly see-through glyph.
         if s.hasPrefix("Clear") {
             return dark
-                ? glass(body: "#000000", bodyAlpha: 0.3, sheen: 0.16, glyph: "#FFFFFF", glyphAlpha: 0.88)
-                : glass(body: "#FFFFFF", bodyAlpha: 0.45, sheen: 0.35, glyph: "#26272C", glyphAlpha: 0.85)
+                ? glass(body: "#000000", bodyAlpha: 0.52, sheen: 0.16, glyph: "#FFFFFF", glyphAlpha: 0.9)
+                : glass(body: "#FFFFFF", bodyAlpha: 0.68, sheen: 0.35, glyph: "#26272C", glyphAlpha: 0.88)
         }
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
             return dark
-                ? glass(body: "#000000", bodyAlpha: 0.42, sheen: 0.14, glyph: mix(tint, "#FFFFFF", 0.6), glyphAlpha: 0.8)
-                : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.72, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
+                ? glass(body: "#000000", bodyAlpha: 0.66, sheen: 0.14, glyph: mix(tint, "#FFFFFF", 0.6), glyphAlpha: 0.85)
+                : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.88, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
         }
         return Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
     }

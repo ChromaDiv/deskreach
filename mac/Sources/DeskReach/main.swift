@@ -89,9 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// shortcut: Finder and Launchpad keep the light icon; an asset catalog with both (compiled by Xcode's
     /// actool) would switch those too.
     private func matchIconToAppearance() {
-        let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         DispatchQueue.global(qos: .utility).async {
-            let (style, tint) = AppIcon.readSetting()
+            let (style, tint, systemDark) = AppIcon.readSetting()
             DispatchQueue.main.async {
                 let key = "\(style)|\(tint)|\(systemDark)"
                 guard key != self.iconKey else { return }
