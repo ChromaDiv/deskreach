@@ -5,7 +5,13 @@ All notable changes to DeskReach.
 ## Unreleased
 
 ### New
-- **DeskReach for Windows (preview).** A native Windows 11 app (WinUI 3, Mica) with the same phone app and protocol: the phone in a window, hardware video decoding, real touch, scroll and typing, a window that's just the phone: point at its top or left edge and the window grows outward with a bar (name, minimize, close) above the phone and a rail of Android's buttons to its left, never covering the phone, then shrinks back when you move onto it, as on the Mac; resizing from any edge or corner that keeps the phone's shape and stops at the screen's edge, Ctrl shortcuts, cable and Wi‑Fi with automatic switching, and plug-in-once Wi‑Fi. Builds for Arm64 and x64. Also on Windows: QR pairing, the silk connecting screen, a menu with every phone command, Phone Size (Ctrl+9), and a screen-off button that stays lit while the phone's screen is off.
+- **DeskReach for Windows (preview):** a native Windows 10/11 app (WinUI 3) on the same phone app and protocol.
+  - The window is just the phone; point at its top or left edge and a bar (name, menu, minimize, close) and a rail of Android's buttons grow out around it, never covering the screen.
+  - Light and dark versions that follow Windows' mode; the rail ends in a jade panel with *DeskReach by ChromaDiv*.
+  - Hardware video decoding (HEVC when Windows has the decoder, else H.264); real touch, scroll and typing; Ctrl shortcuts and a menu with every phone command.
+  - Resizing keeps the phone's shape; Phone Size (Ctrl+9) shows it at its real physical size.
+  - Cable and Wi‑Fi with automatic switching, plug-in-once Wi‑Fi and QR pairing; the silk connecting screen; a screen-off button that stays lit while the phone's screen is off.
+  - Builds for Arm64 and x64.
 
 ## 0.2.0 — 2026-12-10
 
