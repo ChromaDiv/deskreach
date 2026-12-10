@@ -25,7 +25,10 @@ static class Adb
     }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Select(d => System.IO.Path.Combine(d.Trim(), "adb.exe")))
      .FirstOrDefault(File.Exists);
 
-    public static string? Run(params string[] args)
+    public static string? Run(params string[] args) => RunFor(TimeSpan.FromSeconds(10), args);
+
+    /// Runs adb, giving up after `limit` (a phone that drops off Wi-Fi can leave adb waiting forever).
+    public static string? RunFor(TimeSpan limit, params string[] args)
     {
         if (Path == null) return null;
         var psi = new ProcessStartInfo(Path) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -34,9 +37,9 @@ static class Adb
         {
             using var p = Process.Start(psi)!;
             p.StandardError.ReadToEndAsync();
-            var o = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            return p.ExitCode == 0 ? o : null;
+            var o = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(limit)) { try { p.Kill(); } catch { } return null; }
+            return p.ExitCode == 0 ? o.Result : null;
         }
         catch { return null; }
     }
@@ -106,13 +109,24 @@ static class Adb
     public static int? Forward(string serial) =>
         int.TryParse(Run("-s", serial, "forward", "tcp:0", $"tcp:{Wire.ServerPort}")?.Trim(), out var p) ? p : null;
 
+    /// The width of the phone's screen in millimetres (pixels ÷ real dpi), for Phone Size.
+    public static double? ScreenWidthMM(string serial)
+    {
+        var o = Run("-s", serial, "shell", "dumpsys", "display") ?? "";
+        var size = Regex.Match(o, @"Built-in Screen"": uniqueId=""[^""]*"", (\d+) x \d+");
+        var dpi = Regex.Match(o, @"density \d+, ([\d.]+) x [\d.]+ dpi");
+        if (!size.Success || !dpi.Success) return null;
+        double px = double.Parse(size.Groups[1].Value), x = double.Parse(dpi.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        return x > 0 ? px / x * 25.4 : null;
+    }
+
     /// Installs the phone side if it's missing or older than the bundled one.
     public static void EnsureInstalled(string serial)
     {
         var apk = System.IO.Path.Combine(AppContext.BaseDirectory, "DeskReach.apk");
         if (!File.Exists(apk)) return;
         var m = Regex.Match(Run("-s", serial, "shell", "dumpsys", "package", Package) ?? "", @"versionCode=(\d+)");
-        if ((m.Success ? int.Parse(m.Groups[1].Value) : 0) < PhoneAppVersion) Run("-s", serial, "install", "-r", apk);
+        if ((m.Success ? int.Parse(m.Groups[1].Value) : 0) < PhoneAppVersion) RunFor(TimeSpan.FromMinutes(2), "-s", serial, "install", "-r", apk);
     }
 
     /// Ends a server left running on the phone (it would hold the port).

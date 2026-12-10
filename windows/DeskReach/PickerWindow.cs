@@ -27,8 +27,11 @@ sealed class PickerWindow : Window
         var scroll = new ScrollViewer { Content = list, Padding = new Thickness(20, 0, 20, 0) };
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
-        var foot = Ui.Text("Plug in once and your phone also works over Wi‑Fi until it restarts.", 12, opacity: 0.6);
-        foot.Margin = new Thickness(28, 12, 28, 20);
+        var pair = new Button { Content = "Pair over Wi‑Fi", HorizontalAlignment = HorizontalAlignment.Stretch };
+        pair.Click += (_, _) => PairingWindow.Show();
+        var foot = new StackPanel { Spacing = 10, Margin = new Thickness(28, 12, 28, 20) };
+        foot.Children.Add(pair);
+        foot.Children.Add(Ui.Text("Or plug in once: your phone then also works over Wi‑Fi until it restarts.", 12, opacity: 0.6));
         Grid.SetRow(foot, 2);
         root.Children.Add(foot);
         Content = root;

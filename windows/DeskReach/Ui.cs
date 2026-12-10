@@ -38,6 +38,18 @@ static class Ui
         return (a.Width / s, a.Height / s);
     }
 
+    /// Physical pixels per millimetre on the window's display, from the size the display reports (its EDID).
+    public static double? PixelsPerMM(Window w)
+    {
+        var info = new Win32.MonitorInfoEx { Size = System.Runtime.InteropServices.Marshal.SizeOf<Win32.MonitorInfoEx>(), Device = "" };
+        if (!Win32.GetMonitorInfo(Win32.MonitorFromWindow(WinRT.Interop.WindowNative.GetWindowHandle(w), 2), ref info)) return null;
+        var dc = Win32.CreateDC(null, info.Device, null, 0);
+        if (dc == 0) return null;
+        int mm = Win32.GetDeviceCaps(dc, 4 /* HORZSIZE */), px = Win32.GetDeviceCaps(dc, 8 /* HORZRES */);
+        Win32.DeleteDC(dc);
+        return mm > 0 ? (double)px / mm : null;
+    }
+
     public static TextBlock Text(string s, double size = 14, Windows.UI.Text.FontWeight? weight = null, double opacity = 1) =>
         new() { Text = s, FontSize = size, FontWeight = weight ?? Microsoft.UI.Text.FontWeights.Normal, Opacity = opacity, TextWrapping = TextWrapping.Wrap };
 
@@ -46,6 +58,20 @@ static class Ui
 
 static partial class Win32
 {
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")] public static partial nint MonitorFromWindow(nint hwnd, int flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    public static extern bool GetMonitorInfo(nint monitor, ref MonitorInfoEx info);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    public static extern nint CreateDC(string? driver, string device, string? output, nint init);
+    [System.Runtime.InteropServices.LibraryImport("gdi32.dll")] public static partial int GetDeviceCaps(nint dc, int index);
+    [System.Runtime.InteropServices.LibraryImport("gdi32.dll")] [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] public static partial bool DeleteDC(nint dc);
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    public struct MonitorInfoEx
+    {
+        public int Size; public int ML, MT, MR, MB, WL, WT, WR, WB; public int Flags;
+        [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+
     [System.Runtime.InteropServices.LibraryImport("user32.dll")]
     public static partial uint GetDpiForWindow(nint hwnd);
 }

@@ -23,7 +23,8 @@ sealed class MirrorWindow : Window
     readonly MediaPlayer player = new() { RealTimePlayback = true, AutoPlay = true, IsMuted = true };
     readonly Border touch = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), IsTabStop = true };
     readonly TextBlock status = Ui.Text("", 14, opacity: 0.8);
-    readonly Grid overlay = new() { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x15, 0x18, 0x1D)) };
+    readonly Grid overlay = new();
+    ConnectingView connecting = null!;
     VideoSource? video;
     MirrorConnection? conn;
     Process? server;
@@ -31,6 +32,7 @@ sealed class MirrorWindow : Window
     (string host, int port)? endpoint;
     int session;
     bool phoneScreenOff, sized, closed;
+    double? phoneWidthMM;
     double videoW = 1080, videoH = 2400;
 
     public MirrorWindow(PickerWindow picker, Device d)
@@ -54,6 +56,9 @@ sealed class MirrorWindow : Window
         name.Margin = new Thickness(16, 0, 0, 0);
         title.Children.Add(name);
         windowButtons = new StackPanel { Orientation = Orientation.Horizontal };
+        var more = CaptionButton("\uE712", "Phone commands", () => { }, false);
+        more.Flyout = Commands();
+        windowButtons.Children.Add(more);
         windowButtons.Children.Add(CaptionButton("\uE921", "Minimize", () => (frame.AppWindow.Presenter as OverlappedPresenter)?.Minimize(), false));
         windowButtons.Children.Add(CaptionButton("\uE8BB", "Close", Close, true));
         Grid.SetColumn(windowButtons, 1);
@@ -66,7 +71,7 @@ sealed class MirrorWindow : Window
         nav.Children.Add(new Border { Height = 1, Width = 20, Margin = new Thickness(0, 4, 0, 4), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
         nav.Children.Add(RailButton("\uF0E2", "App drawer (Ctrl+3)", () => Key(Wire.Key.Apps)));
         nav.Children.Add(RailButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
-        var power = RailButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen);
+        var power = powerButton = RailButton("\uE7E8", "Turn the phone's screen off (Ctrl+B)", TogglePhoneScreen);
         power.VerticalAlignment = VerticalAlignment.Bottom;
         nav.Margin = new Thickness(0, TitleH + 2, 0, 0);
         nav.VerticalAlignment = VerticalAlignment.Top;
@@ -85,14 +90,13 @@ sealed class MirrorWindow : Window
 
         var screen = new MediaPlayerElement { Stretch = Stretch.Uniform, AreTransportControlsEnabled = false, IsHitTestVisible = false };
         screen.SetMediaPlayer(player);
-        var ring = new ProgressRing { IsActive = true, Width = 28, Height = 28 };
-        var center = new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24) };
-        center.Children.Add(ring);
-        center.Children.Add(Ui.Text(d.Name, 18, Microsoft.UI.Text.FontWeights.SemiBold));
-        center.Children.Add(status);
-        foreach (FrameworkElement e in center.Children) e.HorizontalAlignment = HorizontalAlignment.Center;
+        // Until the first frame: the silk connecting screen, with any problem written under it.
+        overlay.Children.Add(connecting = new ConnectingView(d.Name));
         status.TextAlignment = TextAlignment.Center;
-        overlay.Children.Add(center);
+        status.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+        status.VerticalAlignment = VerticalAlignment.Bottom;
+        status.Margin = new Thickness(24, 0, 24, 40);
+        overlay.Children.Add(status);
         var body = new Grid();
         body.Children.Add(screen);
         body.Children.Add(overlay);
@@ -142,6 +146,7 @@ sealed class MirrorWindow : Window
     }
 
     readonly Window frame;
+    Button powerButton = null!;
     Grid frameRoot = null!, title = null!;
     StackPanel windowButtons = null!;
     bool chromeShown;
@@ -244,6 +249,36 @@ sealed class MirrorWindow : Window
         var w = title.ActualWidth - windowButtons.ActualWidth;
         InputNonClientPointerSource.GetForWindowId(frame.AppWindow.Id).SetRegionRects(NonClientRegionKind.Caption,
             [new Windows.Graphics.RectInt32(0, 0, (int)(Math.Max(w, 0) * k), (int)(TitleH * k))]);
+    }
+
+    /// Every phone command with its shortcut, like the Mac's View menu (Windows windows have no menu bar).
+    MenuFlyout Commands()
+    {
+        // Its own popup window: drawn inside the frame, it would sit behind the phone.
+        var m = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight, ShouldConstrainToRootBounds = false };
+        void Add(string glyph, string text, string keys, Action a)
+        {
+            var i = new MenuFlyoutItem { Text = text, KeyboardAcceleratorTextOverride = keys };
+            if (glyph != "") i.Icon = new FontIcon { Glyph = glyph };
+            i.Click += (_, _) => { a(); Activate(); touch.Focus(FocusState.Programmatic); };
+            m.Items.Add(i);
+        }
+        Add("\uE80F", "Home Screen", "Ctrl+1", () => Key(Wire.Key.Home));
+        Add("\uE7C4", "Recent Apps", "Ctrl+2", () => Key(Wire.Key.Recents));
+        Add("\uF0E2", "App Drawer", "Ctrl+3", () => Key(Wire.Key.Apps));
+        Add("\uE70D", "Notifications & Quick Settings", "Ctrl+4", () => Key(Wire.Key.Notifications));
+        Add("\uE72B", "Back", "Esc", () => Key(Wire.Key.Back));
+        m.Items.Add(new MenuFlyoutSeparator());
+        Add("\uE72E", "Lock Phone", "Ctrl+L", () => Key(Wire.Key.Lock));
+        Add("\uE7E8", "Turn Phone Screen Off or On", "Ctrl+B", TogglePhoneScreen);
+        m.Items.Add(new MenuFlyoutSeparator());
+        Add("", "Phone Size", "Ctrl+9", PhoneSize);
+        Add("", "Actual Size", "Ctrl+0", ActualSize);
+        Add("", "Zoom In", "Ctrl++", () => Zoom(1.1));
+        Add("", "Zoom Out", "Ctrl+−", () => Zoom(1 / 1.1));
+        m.Items.Add(new MenuFlyoutSeparator());
+        Add("", "Devices", "Ctrl+D", () => picker.Activate());
+        return m;
     }
 
     /// Minimize and close, drawn like Windows' own caption buttons (close turns red).
@@ -367,7 +402,13 @@ sealed class MirrorWindow : Window
         return b;
     }
 
-    void Say(string s) { status.Text = s; overlay.Visibility = Visibility.Visible; }
+    /// Back to the connecting screen; anything but "Connecting…" is a problem, written under the phone's name.
+    void Say(string s)
+    {
+        status.Text = s == "Connecting…" ? "" : s;
+        connecting.Caption = s.StartsWith("Waiting") ? "Waiting for" : s == "Connecting…" ? "Connecting to" : "";
+        overlay.Visibility = Visibility.Visible;
+    }
 
     // MARK: Connection
 
@@ -385,6 +426,8 @@ sealed class MirrorWindow : Window
         {
             Adb.EnsureInstalled(serial);
             Adb.StopServer(serial);
+            var mm = Adb.ScreenWidthMM(serial);
+            DispatcherQueue.TryEnqueue(() => phoneWidthMM = mm ?? phoneWidthMM);
             // Over Wi-Fi, video goes straight from the phone to this PC: adb's tunnel delivers it in bursts.
             var ip = wireless ? Adb.WifiIP(serial) : null;
             DispatcherQueue.TryEnqueue(() =>
@@ -509,6 +552,14 @@ sealed class MirrorWindow : Window
     // MARK: Size
 
     /// The size the window opens at: the phone at three-quarters of the screen's height.
+    /// The phone at its real physical size on this display (Ctrl+9), from the phone's screen width in mm and the
+    /// display's (from its EDID, via Windows).
+    void PhoneSize()
+    {
+        if (phoneWidthMM is not { } mm || Ui.PixelsPerMM(this) is not { } ppm) return;
+        Size(mm * ppm / Ui.Scale(this) / videoW);
+    }
+
     void ActualSize() => Size(Ui.WorkArea(this).h * 0.78 / videoH);
 
     void Zoom(double f) => Size((touch.ActualHeight > 0 ? touch.ActualHeight : 600) * f / videoH);
@@ -616,6 +667,8 @@ sealed class MirrorWindow : Window
                 case VirtualKey.L: Key(Wire.Key.Lock); break;
                 case VirtualKey.B: TogglePhoneScreen(); break;
                 case VirtualKey.Number0: ActualSize(); break;
+                case VirtualKey.Number9: PhoneSize(); break;
+                case VirtualKey.D: picker.Activate(); break;
                 case (VirtualKey)187: case VirtualKey.Add: Zoom(1.1); break; // Ctrl+=/+
                 case (VirtualKey)189: case VirtualKey.Subtract: Zoom(1 / 1.1); break; // Ctrl+-
                 case VirtualKey.V:
@@ -654,5 +707,10 @@ sealed class MirrorWindow : Window
     {
         phoneScreenOff = !phoneScreenOff;
         Key(phoneScreenOff ? Wire.Key.ScreenOff : Wire.Key.ScreenOn);
+        // While the phone's screen is off, the button stays lit in jade, so the state is visible at a glance.
+        powerButton.Background = new SolidColorBrush(phoneScreenOff ? Windows.UI.Color.FromArgb(0x59, 0x17, 0xC9, 0x8B) : Microsoft.UI.Colors.Transparent);
+        var tip = phoneScreenOff ? "The phone's screen is off: turn it back on (Ctrl+B)" : "Turn the phone's screen off (Ctrl+B)";
+        ToolTipService.SetToolTip(powerButton, tip);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(powerButton, tip);
     }
 }
