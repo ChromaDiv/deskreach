@@ -259,21 +259,23 @@ sealed class MirrorWindow : Window
     /// running up it. Redrawn as the window's height changes; the name hides when there isn't room for it.
     static Grid Brand(FrameworkElement above)
     {
-        const double Cut = Rail, Span = 40; // the join rises 45° to the right; the blend reaches Span above and below it
+        const double Cut = Rail; // the join rises 45° to the right
         var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
-        // No hard line at the join: along the diagonal the graphite turns into a jade glow, then settles into deep jade.
+        // The jade panel deepens from soft jade at the join to near-black jade at the bottom.
         var fill = new LinearGradientBrush
         {
             MappingMode = BrushMappingMode.Absolute,
             GradientStops =
             {
-                new GradientStop { Color = Windows.UI.Color.FromArgb(0, 0x1B, 0x7A, 0x5E), Offset = 0 },    // graphite, at the join
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x1B, 0x7A, 0x5E), Offset = 0.06 }, // soft jade (set in Lay)
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x5C, 0x48), Offset = 0.45 }, // forest jade
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x1B, 0x7A, 0x5E), Offset = 0 },    // soft jade
+                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x5C, 0x48), Offset = 0.35 }, // forest jade
                 new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0E, 0x3B, 0x30), Offset = 0.7 },
                 new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0B, 0x26, 0x20), Offset = 1 },    // near-black jade
             },
         };
+        // Above it, three parallel stripes step up into the graphite, each thinner and fainter: (gap below, thickness, opacity).
+        (double gap, double thick, byte alpha)[] bands = [(5, 7, 210), (5, 4.5, 140), (5, 2.5, 80)];
+        var stripes = bands.Select(b => new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(b.alpha, 0x1B, 0x7A, 0x5E)) }).ToArray();
         var panel = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = fill };
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         name.Children.Add(new TextBlock { Text = "DeskReach", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), CharacterSpacing = 20 });
@@ -281,6 +283,7 @@ sealed class MirrorWindow : Window
         name.RenderTransform = new RotateTransform { Angle = -90 }; // reads bottom to top
         var canvas = new Canvas();
         canvas.Children.Add(panel);
+        foreach (var st in stripes) canvas.Children.Add(st);
         canvas.Children.Add(name);
         var g = new Grid { IsHitTestVisible = false };
         g.Children.Add(canvas);
@@ -289,17 +292,17 @@ sealed class MirrorWindow : Window
             double w = g.ActualWidth, h = g.ActualHeight;
             if (w <= 0 || h <= 0) return;
             double top = TitleH + 2 + above.ActualHeight + 18; // below the last button
-            double t0 = top - Span; // the blend starts above the join, in the graphite
-            panel.Points = [new(0, t0 + Cut), new(w, t0), new(w, h), new(0, h)];
-            // The gradient runs across the diagonal (perpendicular to it), from the join down to the bottom corner.
-            double nx = Cut, ny = w, n = Math.Sqrt(nx * nx + ny * ny);
-            (nx, ny) = (nx / n, ny / n);
-            var (mx, my) = (w / 2, t0 + Cut / 2);
-            // (A shape's gradient is placed from the shape's own top-left: y = t0.)
-            fill.StartPoint = new Windows.Foundation.Point(mx, my - t0);
-            double reach = (0 - mx) * nx + (h - my) * ny; // to the far bottom corner
-            fill.EndPoint = new Windows.Foundation.Point(mx + nx * reach, my + ny * reach - t0);
-            fill.GradientStops[1].Offset = Math.Min(0.4, 2 * Span * ny / Math.Max(reach, 1)); // fully jade Span below the join
+            panel.Points = [new(0, top + Cut), new(w, top), new(w, h), new(0, h)];
+            double y = 0; // how far above the join, measured straight up
+            for (int i = 0; i < bands.Length; i++)
+            {
+                double y0 = y + bands[i].gap, y1 = y0 + bands[i].thick;
+                stripes[i].Points = [new(0, top + Cut - y0), new(w, top - y0), new(w, top - y1), new(0, top + Cut - y1)];
+                y = y1;
+            }
+            // The panel's gradient runs straight down from the join (a shape's gradient is placed from its own top-left).
+            fill.StartPoint = new Windows.Foundation.Point(0, 0);
+            fill.EndPoint = new Windows.Foundation.Point(0, h - top);
             name.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var (len, thick) = (name.DesiredSize.Width, name.DesiredSize.Height);
             double bottom = h - 60; // above the power button
