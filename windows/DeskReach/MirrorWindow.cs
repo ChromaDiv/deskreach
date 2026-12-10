@@ -17,7 +17,7 @@ namespace DeskReach;
 /// and the window follows the phone when the cable is plugged in or pulled.
 sealed class MirrorWindow : Window
 {
-    const double TitleH = 36, Rail = 52; // the bar and rail that appear over the phone's top and left edges on hover
+    const double TitleH = 36, Rail = 52; // the bar above the phone and the rail to its left, shown on hover
     readonly PickerWindow picker;
     Device device;
     readonly MediaPlayer player = new() { RealTimePlayback = true, AutoPlay = true, IsMuted = true };
@@ -43,16 +43,12 @@ sealed class MirrorWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter p) { p.IsMaximizable = false; p.SetBorderAndTitleBar(true, false); }
 
         // Like the Mac app: the chrome stays hidden, and appears over the phone's edges when the pointer is at the top or left.
-        var glass = new Microsoft.UI.Xaml.Media.AcrylicBrush
-        {
-            TintColor = Windows.UI.Color.FromArgb(255, 0x1E, 0x21, 0x26), TintOpacity = 0.55, TintLuminosityOpacity = 0.7,
-            FallbackColor = Windows.UI.Color.FromArgb(235, 0x1E, 0x21, 0x26),
-        };
-        title = new Grid { Height = TitleH, VerticalAlignment = VerticalAlignment.Top, Background = glass, RequestedTheme = ElementTheme.Dark,
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // the window's Mica shows through
+        title = new Grid { Height = TitleH, VerticalAlignment = VerticalAlignment.Top, Background = clear,
             ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
         var name = Ui.Text(d.Name, 12, opacity: 0.85);
         name.VerticalAlignment = VerticalAlignment.Center;
-        name.Margin = new Thickness(Rail + 4, 0, 0, 0);
+        name.Margin = new Thickness(16, 0, 0, 0);
         title.Children.Add(name);
         windowButtons = new StackPanel { Orientation = Orientation.Horizontal };
         windowButtons.Children.Add(CaptionButton("\uE921", "Minimize", () => (AppWindow.Presenter as OverlappedPresenter)?.Minimize(), false));
@@ -64,12 +60,12 @@ sealed class MirrorWindow : Window
         nav.Children.Add(RailButton("\uE72B", "Back (Esc)", () => Key(Wire.Key.Back)));
         nav.Children.Add(RailButton("\uE80F", "Home (Ctrl+1)", () => Key(Wire.Key.Home)));
         nav.Children.Add(RailButton("\uE7C4", "Recent apps (Ctrl+2)", () => Key(Wire.Key.Recents)));
-        nav.Children.Add(new Border { Height = 1, Width = 20, Margin = new Thickness(0, 4, 0, 4), Background = new SolidColorBrush(Windows.UI.Color.FromArgb(50, 255, 255, 255)) });
+        nav.Children.Add(new Border { Height = 1, Width = 20, Margin = new Thickness(0, 4, 0, 4), Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] });
         nav.Children.Add(RailButton("\uF0E2", "App drawer (Ctrl+3)", () => Key(Wire.Key.Apps)));
         nav.Children.Add(RailButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
         var power = RailButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen);
         power.VerticalAlignment = VerticalAlignment.Bottom;
-        rail = new Grid { Width = Rail, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, TitleH + 4, 0, 8), Background = glass, RequestedTheme = ElementTheme.Dark };
+        rail = new Grid { Padding = new Thickness(0, 2, 0, 8), Background = clear };
         rail.Children.Add(nav);
         rail.Children.Add(power);
 
@@ -88,12 +84,20 @@ sealed class MirrorWindow : Window
         body.Children.Add(overlay);
         body.Children.Add(touch);
 
-        var root = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Black) };
-        root.Children.Add(body);
-        root.Children.Add(rail);
+        // The phone fills the bottom-right cell; the bar's row and the rail's column are 0 until the pointer reaches an edge.
+        titleRow = new RowDefinition { Height = new GridLength(0) };
+        railCol = new ColumnDefinition { Width = new GridLength(0) };
+        var root = new Grid { RowDefinitions = { titleRow, new() }, ColumnDefinitions = { railCol, new() } };
+        body.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
+        Grid.SetColumnSpan(title, 2);
         root.Children.Add(title);
+        Grid.SetRow(rail, 1);
+        root.Children.Add(rail);
+        Grid.SetRow(body, 1);
+        Grid.SetColumn(body, 1);
+        root.Children.Add(body);
         Content = root;
-        foreach (var e in new FrameworkElement[] { title, rail }) { e.Opacity = 0; e.IsHitTestVisible = false; e.RenderTransform = new TranslateTransform(); }
+        foreach (var e in new FrameworkElement[] { title, rail }) { e.Opacity = 0; e.IsHitTestVisible = false; }
         root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => Hover(e.GetCurrentPoint(root).Position)), true);
         root.PointerExited += (_, _) => ShowChrome(false);
         title.SizeChanged += (_, _) => DragRegion();
@@ -120,34 +124,50 @@ sealed class MirrorWindow : Window
     StackPanel windowButtons = null!;
     bool chromeShown;
 
-    /// The chrome appears when the pointer reaches the top or left edge, and goes when it moves onto the phone or
-    /// off the window. Never mid-swipe: a drag on the phone is a swipe, not a reach for the buttons.
+    RowDefinition titleRow = null!;
+    ColumnDefinition railCol = null!;
+    int chromeGen;
+    bool grown; // the window currently includes the bar's row and the rail's column
+
+    /// The chrome appears when the pointer reaches the phone's top or left edge, and goes when it moves onto the phone
+    /// or off the window. Never mid-swipe: a drag on the phone is a swipe, not a reach for the buttons.
     void Hover(Windows.Foundation.Point p)
     {
         if (down) return;
-        if (p.Y < TitleH || p.X < Rail) ShowChrome(true);
-        else if (p.X > Rail + 16 && p.Y > TitleH + 16) ShowChrome(false);
+        double top = grown ? TitleH : 0, left = grown ? Rail : 0; // where the phone starts (not ActualHeight: layout may lag a move)
+        if (p.Y < top + 10 || p.X < left + 10) ShowChrome(true);
+        else if (p.Y > top + 28 && p.X > left + 28) ShowChrome(false);
     }
 
+    /// Like the Mac: the window grows outward around the phone (up for the bar, left for the rail) so the phone stays
+    /// exactly where it is and nothing covers it, and the chrome fades in; hiding fades it, then shrinks back.
     void ShowChrome(bool show)
     {
         if (show == chromeShown) return;
         chromeShown = show;
-        // 200 ms in, 170 ms out, as on the Mac; the bar slides down and the rail slides in from the left.
-        var ms = show ? 200 : 170;
-        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        void Animate(DependencyObject target, string prop, double to)
+        int gen = ++chromeGen;
+        var k = Ui.Scale(this);
+        int dx = (int)Math.Round(Rail * k), dy = (int)Math.Round(TitleH * k);
+        void Grow(bool grow)
         {
-            var an = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = to, Duration = TimeSpan.FromMilliseconds(ms),
-                EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = show ? Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut : Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn } };
+            if (grow == grown) return; // once each way, however often the pointer crosses the edge
+            grown = grow;
+            var r = new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+            int sx = grow ? 1 : -1;
+            titleRow.Height = new GridLength(grow ? dy / k : 0);
+            railCol.Width = new GridLength(grow ? dx / k : 0);
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(r.X - sx * dx, r.Y - sx * dy, r.Width + sx * dx, r.Height + sx * dy));
+        }
+        if (show) Grow(true);
+        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        foreach (var target in new DependencyObject[] { title, rail })
+        {
+            var an = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = show ? 1 : 0, Duration = TimeSpan.FromMilliseconds(show ? 200 : 170) };
             Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(an, target);
-            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(an, prop);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(an, "Opacity");
             sb.Children.Add(an);
         }
-        Animate(title, "Opacity", show ? 1 : 0);
-        Animate(rail, "Opacity", show ? 1 : 0);
-        Animate(title.RenderTransform, "Y", show ? 0 : -8);
-        Animate(rail.RenderTransform, "X", show ? 0 : -8);
+        if (!show) sb.Completed += (_, _) => { if (gen == chromeGen && !chromeShown) Grow(false); };
         sb.Begin();
         title.IsHitTestVisible = rail.IsHitTestVisible = show;
         DragRegion();
@@ -159,8 +179,8 @@ sealed class MirrorWindow : Window
         var src = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
         if (!chromeShown || title.XamlRoot == null) { src.ClearRegionRects(NonClientRegionKind.Caption); return; }
         var k = title.XamlRoot.RasterizationScale;
-        var w = title.ActualWidth - windowButtons.ActualWidth - Rail;
-        src.SetRegionRects(NonClientRegionKind.Caption, [new Windows.Graphics.RectInt32((int)(Rail * k), 0, (int)(Math.Max(w, 0) * k), (int)(TitleH * k))]);
+        var w = title.ActualWidth - windowButtons.ActualWidth;
+        src.SetRegionRects(NonClientRegionKind.Caption, [new Windows.Graphics.RectInt32(0, 0, (int)(Math.Max(w, 0) * k), (int)(TitleH * k))]);
     }
 
     /// Minimize and close, drawn like Windows' own caption buttons (close turns red).
@@ -340,10 +360,11 @@ sealed class MirrorWindow : Window
     void Zoom(double f) => Size((touch.ActualHeight > 0 ? touch.ActualHeight : 600) * f / videoH);
 
     /// Never narrower than the bar needs: the rail, the phone's name, minimize and close.
-    static double MinWidth() => Rail + 80 + 92;
+    static double MinWidth() => 180; // with the rail beside it, room for the name, minimize and close
 
     void Size(double k)
     {
+        if (chromeShown) { chromeShown = false; chromeGen++; title.Opacity = rail.Opacity = 0; title.IsHitTestVisible = rail.IsHitTestVisible = false; titleRow.Height = new GridLength(0); railCol.Width = new GridLength(0); grown = false; DragRegion(); }
         var (aw, ah) = Ui.WorkArea(this);
         k = Math.Min(Math.Max(k, MinWidth() / videoW), ah / videoH);
         Ui.Resize(this, videoW * k, videoH * k);
