@@ -9,9 +9,31 @@ final class BarButton: NSButton {
     private var pressing = false { didSet { refresh() } }
 
     convenience init(symbol: String, label: String, target: AnyObject, action: Selector) {
+        self.init(icon: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))!, label: label, target: target, action: action)
+    }
+
+    /// The app drawer icon: nine small filled squares with clear gaps (SF Symbols' grid has bigger squares
+    /// packed tight). A template image, so it takes the button's grey and hover colour like the symbols.
+    static let appGrid: NSImage = {
+        let square: CGFloat = 3.2, gap: CGFloat = 2, side = 3 * square + 2 * gap
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+            NSColor.black.setFill()
+            for row in 0..<3 {
+                for col in 0..<3 {
+                    let r = NSRect(x: CGFloat(col) * (square + gap), y: CGFloat(row) * (square + gap), width: square, height: square)
+                    NSBezierPath(roundedRect: r, xRadius: 0.9, yRadius: 0.9).fill()
+                }
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
+    convenience init(icon: NSImage, label: String, target: AnyObject, action: Selector) {
         self.init(frame: NSRect(origin: .zero, size: Self.size))
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+        image = icon
         self.target = target
         self.action = action
         toolTip = label
