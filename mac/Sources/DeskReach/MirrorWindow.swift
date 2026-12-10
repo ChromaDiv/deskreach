@@ -22,6 +22,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private let frameShape = CAShapeLayer() // the tint and rim
     private let glassMask = CAShapeLayer()  // the same outline, cutting the glass to shape
     private let grab = CAShapeLayer()       // an invisible (1% opaque) fill of the window shape: see below
+    private let edges = ResizeEdges()
     private let barBox = NSView()           // the top bar's strip, holding the Android buttons
     private let barMask = CAShapeLayer()    // the same outline again, so the buttons show only where the bar is
     private let buttons = NSStackView()
@@ -89,6 +90,11 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             b.tag = Int(key.rawValue)
             buttons.addArrangedSubview(b)
         }
+        // Resize handles on the screen's visible edges while the frame is hidden (above the screen view).
+        edges.active = { [weak self] in self?.chromeShown == false }
+        edges.screen = { [weak self] in self?.video.frame ?? .zero }
+        edges.resize = { [weak self] edge, start, moved in self?.resize(edge, from: start, moved: moved) }
+        content.addSubview(edges)
         barBox.wantsLayer = true
         barMask.fillColor = NSColor.black.cgColor
         barBox.layer?.mask = barMask
@@ -130,6 +136,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true) // resizing the window must not animate the outline
         grab.path = fullFramePath
+        edges.frame = b
         glassMask.frame = frame.bounds
         let path = chromeShown ? fullFramePath : screenFramePath
         frameShape.path = path
@@ -364,6 +371,30 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         f.origin.y = top - f.height
         window.setFrame(f, display: true, animate: false)
         layout()
+    }
+
+    /// A drag on one of the screen-edge handles: new size from the edge that moved (the phone's shape kept),
+    /// with the top edge staying put, and the side opposite the dragged one too.
+    private func resize(_ edge: ResizeEdges.Edge, from start: NSRect, moved d: CGPoint) {
+        let s = video.videoSize
+        func size(width w: CGFloat) -> NSSize { NSSize(width: w, height: (w - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge) }
+        func size(height h: CGFloat) -> NSSize { NSSize(width: (h - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: h) }
+        var n: NSSize
+        switch edge {
+        case .right: n = size(width: start.width + d.x)
+        case .left: n = size(width: start.width - d.x)
+        case .bottom: n = size(height: start.height - d.y)
+        case .bottomRight: n = abs(d.x) >= abs(d.y) ? size(width: start.width + d.x) : size(height: start.height - d.y)
+        case .bottomLeft: n = abs(d.x) >= abs(d.y) ? size(width: start.width - d.x) : size(height: start.height - d.y)
+        }
+        if n.width < window.minSize.width { n = size(width: window.minSize.width) }
+        let x: CGFloat
+        switch edge {
+        case .left, .bottomLeft: x = start.maxX - n.width // right side stays
+        case .bottom: x = start.midX - n.width / 2        // grows evenly from the middle
+        default: x = start.minX                            // left side stays
+        }
+        window.setFrame(NSRect(x: x, y: start.maxY - n.height, width: n.width, height: n.height), display: true)
     }
 
     /// Keeps the phone's shape whichever edge or corner is dragged: the side that moved more leads.
