@@ -1,7 +1,9 @@
 #!/bin/sh
-# Regenerates every app icon from design/icon.svg: the Mac .icns and the Android adaptive icon layers.
+# Regenerates every app icon: draws the Mac icons (make-mac-icon.py), makes the Mac .icns files, and writes
+# the Android adaptive icon layers (make-android-icons.py).
 set -e
 cd "$(dirname "$0")"
+python3 make-mac-icon.py # draws icon.svg and icon-dark.svg (the glass Mac icons)
 TMP=$(mktemp -d)
 swiftc -O render.swift -o "$TMP/render"
 # Light (AppIcon) and dark (AppIconDark) Mac icons; the app swaps between them with the system appearance.
