@@ -128,6 +128,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.applicationIconImage = Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
     }
 
+    func applicationWillFinishLaunching(_ n: Notification) {
+        // macOS adds "Enter Full Screen" to any menu called View; DeskReach has no full screen (like iPhone Mirroring).
+        UserDefaults.standard.set(false, forKey: "NSFullScreenMenuItemEverywhere")
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         matchIconToAppearance()
         appearanceWatch = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -194,6 +199,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Recent Apps", #selector(VideoView.showRecents(_:)), "2", icon: "square.on.square"),
             item("App Drawer", #selector(VideoView.showApps(_:)), "3", icon: "square.grid.3x3.fill"),
             item("Notifications & Quick Settings", #selector(VideoView.showNotifications(_:)), "4", icon: "switch.2"),
+            item("Back", #selector(VideoView.goBack(_:)), "[", icon: "arrowtriangle.backward"),
+            .separator(),
+            item("Lock Phone", #selector(VideoView.lockPhone(_:)), "l", icon: "lock"),
+            item("Turn Phone Screen Off or On", #selector(VideoView.togglePhoneScreen(_:)), "b", icon: "iphone.slash"),
             .separator(),
             item("Phone Size", #selector(VideoView.phoneSize(_:)), "9"),
             .separator(),
@@ -201,11 +210,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Zoom In", #selector(VideoView.zoomIn(_:)), "+"),
             zoomInEqual,
             item("Zoom Out", #selector(VideoView.zoomOut(_:)), "-"),
-        ]))
-        main.addItem(sub("Phone", [
-            item("Back", #selector(VideoView.goBack(_:)), "[", icon: "arrowtriangle.backward"),
-            item("Lock Phone", #selector(VideoView.lockPhone(_:)), "l", icon: "lock"),
-            item("Turn Phone Screen Off or On", #selector(VideoView.togglePhoneScreen(_:)), "b", icon: "iphone.slash"),
             .separator(),
             item("Devices", #selector(AppDelegate.showDevices(_:)), "d"),
         ]))
