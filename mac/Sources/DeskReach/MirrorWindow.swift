@@ -21,6 +21,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private let tint = NSView()               // darkens the glass and draws its rim
     private let frameShape = CAShapeLayer() // the tint and rim
     private let glassMask = CAShapeLayer()  // the same outline, cutting the glass to shape
+    private let barBox = NSView()           // the top bar's strip, holding the Android buttons
+    private let barMask = CAShapeLayer()    // the same outline again, so the buttons show only where the bar is
     private let buttons = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
     private var conn: MirrorConnection?
@@ -80,7 +82,11 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             b.tag = Int(key.rawValue)
             buttons.addArrangedSubview(b)
         }
-        content.addSubview(buttons)
+        barBox.wantsLayer = true
+        barMask.fillColor = NSColor.black.cgColor
+        barBox.layer?.mask = barMask
+        barBox.addSubview(buttons)
+        content.addSubview(barBox)
 
         status.textColor = .secondaryLabelColor
         status.alignment = .center
@@ -120,6 +126,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         let path = chromeShown ? fullFramePath : screenFramePath
         frameShape.path = path
         glassMask.path = path
+        barBox.frame = NSRect(x: 0, y: b.height - Self.bar, width: b.width, height: Self.bar)
+        barMask.frame = barBox.bounds
+        barMask.path = inBar(path)
         CATransaction.commit()
         // Traffic lights moved in from the rounded corner (AppKit puts them at x = 7, 27, 47).
         for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
@@ -129,7 +138,13 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         }
         let size = buttons.fittingSize
         // Centred on the traffic lights, 20 pt below the top.
-        buttons.frame = NSRect(x: b.width - size.width - 12, y: b.height - 20 - size.height / 2, width: size.width, height: size.height)
+        buttons.frame = NSRect(x: b.width - size.width - 12, y: Self.bar - 20 - size.height / 2, width: size.width, height: size.height) // in barBox
+    }
+
+    /// A window-space outline moved into the bar strip's own coordinates.
+    private func inBar(_ p: CGPath) -> CGPath {
+        var t = CGAffineTransform(translationX: 0, y: -(window.contentView!.bounds.height - Self.bar))
+        return p.copy(using: &t) ?? p
     }
 
     /// The frame's outline when shown: the whole window, with softer top corners so the window buttons fit.
@@ -169,29 +184,48 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
     private func setChrome(_ show: Bool) {
         guard show != chromeShown else { return }
-        let from = frameShape.presentation()?.path ?? frameShape.path // where the outline is right now
+        let from = frameShape.presentation()?.path ?? frameShape.path ?? screenFramePath // where the outline is right now
         chromeShown = show
-        let views: [NSView] = [frame, tint, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
-        if show { views.forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
+        let glass: [NSView] = [frame, tint]
+        let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        if show { (glass + lights + [barBox]).forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
         // Measured from iPhone Mirroring: ~200 ms in, ~170 ms out, both easing out (fast start, soft finish).
         let duration = show ? 0.2 : 0.17
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = duration
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            views.forEach { $0.animator().alphaValue = show ? 1 : 0 }
+            glass.forEach { $0.animator().alphaValue = show ? 1 : 0 }
         }, completionHandler: { [weak self] in
             guard let self, self.chromeShown == show else { return }
-            if !show { views.forEach { $0.isHidden = true } } // hidden buttons can't be clicked by accident
+            if !show { (glass + lights + [self.barBox]).forEach { $0.isHidden = true } } // hidden buttons can't be clicked by accident
         })
+        // The Android buttons need no fade: the bar's outline reveals them as it grows past (barMask below).
+        // The window buttons belong to macOS and can't be cut to a shape, so they fade in just as the bar
+        // reaches them, and out first when it leaves.
+        if show {
+            lights.forEach { $0.alphaValue = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration * 0.45) { [weak self] in
+                guard self?.chromeShown == true else { return }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = duration * 0.55
+                    lights.forEach { $0.animator().alphaValue = 1 }
+                }
+            }
+        } else {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = duration * 0.4
+                lights.forEach { $0.animator().alphaValue = 0 }
+            }
+        }
         // The frame grows out from the screen's edge (or shrinks back into it), glass and rim together.
         let to = show ? fullFramePath : screenFramePath
-        for l in [frameShape, glassMask] {
+        for (l, f, t) in [(frameShape, from, to), (glassMask, from, to), (barMask, inBar(from), inBar(to))] {
             let a = CABasicAnimation(keyPath: "path")
-            a.fromValue = from
-            a.toValue = to
+            a.fromValue = f
+            a.toValue = t
             a.duration = duration
             a.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            l.path = to
+            l.path = t
             l.add(a, forKey: "path")
         }
         // The window's shadow follows its visible shape; redraw it with every frame of the fade, so it fades
