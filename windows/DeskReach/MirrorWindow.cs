@@ -177,14 +177,14 @@ sealed class MirrorWindow : Window
     }
 
     /// One frame of the chrome growing in or shrinking out: the window grows outward from the phone (which stays put)
-    /// as the bar and rail fade in. 200 ms in, 170 ms out, eased, as on the Mac; reverses smoothly mid-way.
+    /// as the bar and rail fade in. 320 ms in, 280 ms out, eased at both ends; reverses smoothly mid-way.
     void Animate(object? _, object __)
     {
         long now = Stopwatch.GetTimestamp();
         double dt = (now - lastTick) / (double)Stopwatch.Frequency;
         lastTick = now;
-        grow = chromeShown ? Math.Min(1, grow + dt / 0.200) : Math.Max(0, grow - dt / 0.170);
-        double e = 1 - Math.Pow(1 - grow, 3); // ease out
+        grow = chromeShown ? Math.Min(1, grow + dt / 0.320) : Math.Max(0, grow - dt / 0.280);
+        double e = 0.5 - 0.5 * Math.Cos(Math.PI * grow); // ease in and out: soft start and soft landing, both ways
         var k = Ui.Scale(this);
         int ox = (int)Math.Round(growDx * e), oy = (int)Math.Round(growDy * e);
         int sx = (int)Math.Round(shift.x * e), sy = (int)Math.Round(shift.y * e);
