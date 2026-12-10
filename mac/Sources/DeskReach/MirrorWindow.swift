@@ -67,18 +67,12 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         video.layer?.masksToBounds = true
         content.addSubview(video)
 
-        buttons.spacing = 4
+        buttons.spacing = 8 // iPhone Mirroring spaces its bar buttons widely
         for (symbol, label, key) in [("chevron.down", "Open or close notifications", Wire.Key.notifications),
                                      ("arrowtriangle.backward", "Back", .back), ("circle", "Home", .home),
                                      ("square", "Recent apps", .recents), ("square.grid.3x3", "App drawer", .apps)] {
-            let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
-                .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))!, target: self, action: #selector(press(_:)))
+            let b = BarButton(symbol: symbol, label: label, target: self, action: #selector(press(_:)))
             b.tag = Int(key.rawValue)
-            b.isBordered = false
-            b.contentTintColor = NSColor(white: 0.62, alpha: 1) // quiet grey, like iPhone Mirroring
-            b.toolTip = label
-            b.setAccessibilityLabel(label)
-            b.widthAnchor.constraint(equalToConstant: 26).isActive = true
             buttons.addArrangedSubview(b)
         }
         content.addSubview(buttons)
@@ -126,7 +120,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         }
         let size = buttons.fittingSize
         // Centred on the traffic lights, 20 pt below the top.
-        buttons.frame = NSRect(x: b.width - size.width - 18, y: b.height - 20 - size.height / 2, width: size.width, height: size.height)
+        buttons.frame = NSRect(x: b.width - size.width - 12, y: b.height - 20 - size.height / 2, width: size.width, height: size.height)
     }
 
     private func roundedRect(_ r: CGRect, top: CGFloat, bottom: CGFloat) -> CGPath {
