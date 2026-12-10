@@ -27,6 +27,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var server: Process?
     private var token: String? // set while connecting straight over Wi-Fi
     private var hoverTimer: Timer?
+    private var shadowTimer: Timer?
+    private var monitors: [Any] = []
     private var lastHover = Date()
     private var chromeShown = true
     private var showingVideo = false
@@ -45,6 +47,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear // outside the frame and screen, the window is see-through
         window.isMovableByWindowBackground = true
+        window.acceptsMouseMovedEvents = true // so the bar can react to the pointer over this window at once
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 220, height: 420)
         window.delegate = self
@@ -93,7 +96,11 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         video.onFirstFrame = { [weak self] in self?.status.isHidden = true; self?.showingVideo = true }
         fit(video.videoSize)
         window.center()
-        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.checkHover() }
+        // React to the pointer the moment it moves, over this app or any other.
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: moves) { [weak self] e in self?.checkHover(); return e } as Any)
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in self?.checkHover() }) { monitors.append(g) }
+        hoverTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.checkHover() } // the delayed hide
     }
 
     /// Places the frame, screen and buttons for the current window size.
@@ -135,8 +142,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Shows the frame and bar while the pointer is on the top bar (or the top edge of the screen just below
-    /// it), and while dragging; fades them out 0.8 s after it leaves. Polled, so it works on the window's
-    /// see-through parts and when the window isn't active.
+    /// it), and while dragging; fades them out 0.5 s after it leaves. Pointer moves are watched as they happen
+    /// (in this app and others), so the bar answers at once; a light timer handles the delayed hide.
     private func checkHover() {
         guard window.isVisible else { return }
         let f = window.frame, p = NSEvent.mouseLocation
@@ -144,18 +151,32 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         if zone.contains(p) || (chromeShown && NSEvent.pressedMouseButtons != 0 && f.contains(p)) || !showingVideo { // keep it up while connecting
             lastHover = Date()
         }
-        let want = Date().timeIntervalSince(lastHover) < 0.8
-        guard want != chromeShown else { return }
-        chromeShown = want
+        setChrome(Date().timeIntervalSince(lastHover) < 0.5)
+    }
+
+    private func setChrome(_ show: Bool) {
+        guard show != chromeShown else { return }
+        chromeShown = show
         let views: [NSView] = [frame, tint, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
-        if want { views.forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
+        if show { views.forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
+        // Quick to appear, gentler to leave, both eased.
+        let duration = show ? 0.16 : 0.3
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.2
-            views.forEach { $0.animator().alphaValue = want ? 1 : 0 }
+            ctx.duration = duration
+            ctx.timingFunction = CAMediaTimingFunction(name: show ? .easeOut : .easeInEaseOut)
+            views.forEach { $0.animator().alphaValue = show ? 1 : 0 }
         }, completionHandler: { [weak self] in
-            if self?.chromeShown == false { views.forEach { $0.isHidden = true } } // hidden buttons can't be clicked by accident
-            self?.window.invalidateShadow()
+            guard let self, self.chromeShown == show else { return }
+            if !show { views.forEach { $0.isHidden = true } } // hidden buttons can't be clicked by accident
         })
+        // The window's shadow follows its visible shape; redraw it with every frame of the fade, so it fades
+        // along instead of jumping when the fade ends.
+        shadowTimer?.invalidate()
+        let end = CACurrentMediaTime() + duration + 0.05
+        shadowTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            self?.window.invalidateShadow()
+            if CACurrentMediaTime() > end { t.invalidate() }
+        }
     }
 
     func start() {
@@ -290,6 +311,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ n: Notification) {
         hoverTimer?.invalidate()
+        shadowTimer?.invalidate()
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
         watch = nil
         session += 1
         conn?.close()
