@@ -26,38 +26,53 @@ enum AppIcon {
     }
 
     static func image(style s: String, dark: Bool) -> NSImage? {
+        // Like macOS's own Clear and Tinted icons: see-through glass that takes on what's behind it, a soft
+        // sheen across the top and a light rim, and a light, slightly see-through glyph.
         if s.hasPrefix("Clear") {
-            // Clear Light: pale frosted glass, dark glyph. Clear Dark: dark frosted glass, white glyph.
             return dark
-                ? mono(body: "#000000", bodyAlpha: 0.34, rim: 0.4, glyph: "#FFFFFF", screen: "#000000", screenAlpha: 0.45)
-                : mono(body: "#FFFFFF", bodyAlpha: 0.42, rim: 0.85, glyph: "#26272C", screen: "#FFFFFF", screenAlpha: 0.55)
+                ? glass(body: "#000000", bodyAlpha: 0.3, sheen: 0.16, glyph: "#FFFFFF", glyphAlpha: 0.88)
+                : glass(body: "#FFFFFF", bodyAlpha: 0.42, sheen: 0.35, glyph: "#26272C", glyphAlpha: 0.78)
         }
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
             return dark
-                ? mono(body: "#16171A", bodyAlpha: 1, rim: 0.12, glyph: tint, screen: "#16171A", screenAlpha: 1)
-                : mono(body: mix(tint, "#FFFFFF", 0.84), bodyAlpha: 1, rim: 0.6, glyph: mix(tint, "#000000", 0.3),
-                       screen: mix(tint, "#FFFFFF", 0.84), screenAlpha: 1)
+                ? glass(body: "#000000", bodyAlpha: 0.42, sheen: 0.14, glyph: mix(tint, "#FFFFFF", 0.6), glyphAlpha: 0.8)
+                : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.7, sheen: 0.35, glyph: mix(tint, "#000000", 0.3), glyphAlpha: 0.85)
         }
         return Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
     }
 
-    /// The icon in one colour plus a screen colour: body; the display (frame, screen, stand); the phone (frame,
-    /// screen with a soft wash of the glyph colour, so it reads as lit, camera and home bar).
-    private static func mono(body: String, bodyAlpha: Double, rim: Double, glyph g: String, screen: String, screenAlpha: Double) -> NSImage? {
+    private static func rr(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double) -> String {
+        "M\(x + r) \(y) h\(w - 2 * r) a\(r) \(r) 0 0 1 \(r) \(r) v\(h - 2 * r) a\(r) \(r) 0 0 1 \(-r) \(r) h\(-(w - 2 * r)) a\(r) \(r) 0 0 1 \(-r) \(-r) v\(-(h - 2 * r)) a\(r) \(r) 0 0 1 \(r) \(-r) z"
+    }
+
+    /// The glass icon: body, sheen and rim; the display and phone as frames (rings) with see-through screens,
+    /// so whatever is behind the icon shows through everywhere, as on macOS's own icons.
+    private static func glass(body: String, bodyAlpha: Double, sheen: Double, glyph g: String, glyphAlpha a: Double) -> NSImage? {
         let svg = """
         <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+          <defs>
+            <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="\(sheen)"/>
+              <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/>
+              <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.06"/>
+              <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.16"/>
+            </linearGradient>
+          </defs>
           <rect x="100" y="100" width="824" height="824" rx="186" fill="\(body)" fill-opacity="\(bodyAlpha)"/>
-          <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="#FFFFFF" stroke-opacity="\(rim)" stroke-width="4"/>
-          <path d="M436 628 h96 l18 62 h-132 z" fill="\(g)" fill-opacity="0.55"/>
-          <rect x="392" y="686" width="184" height="18" rx="9" fill="\(g)" fill-opacity="0.55"/>
-          <rect x="206" y="262" width="556" height="372" rx="40" fill="\(g)" fill-opacity="0.9"/>
-          <rect x="222" y="278" width="524" height="340" rx="26" fill="\(screen)" fill-opacity="\(screenAlpha)"/>
-          <rect x="566" y="398" width="214" height="390" rx="52" fill="\(g)"/>
-          <rect x="582" y="414" width="182" height="358" rx="38" fill="\(screen)" fill-opacity="\(screenAlpha)"/>
-          <rect x="582" y="414" width="182" height="358" rx="38" fill="\(g)" fill-opacity="0.38"/>
-          <circle cx="673" cy="440" r="8" fill="\(g)"/>
-          <rect x="637" y="748" width="72" height="7" rx="3.5" fill="\(g)"/>
+          <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sheen)"/>
+          <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#rim)" stroke-width="4"/>
+          <path d="M436 630 h96 l18 60 h-132 z" fill="\(g)" fill-opacity="\(a * 0.6)"/>
+          <rect x="392" y="686" width="184" height="18" rx="9" fill="\(g)" fill-opacity="\(a * 0.6)"/>
+          <path d="\(rr(206, 262, 556, 372, 40)) \(rr(230, 286, 508, 324, 22))" fill-rule="evenodd" fill="\(g)" fill-opacity="\(a)"/>
+          <path d="\(rr(230, 286, 508, 324, 22))" fill="\(g)" fill-opacity="\(a * 0.42)"/>
+          <path d="\(rr(566, 398, 214, 390, 52)) \(rr(588, 420, 170, 346, 34))" fill-rule="evenodd" fill="\(g)" fill-opacity="\(a)"/>
+          <path d="\(rr(588, 420, 170, 346, 34))" fill="\(g)" fill-opacity="\(a * 0.62)"/>
+          <circle cx="673" cy="446" r="9" fill="\(g)" fill-opacity="\(a)"/>
+          <rect x="637" y="742" width="72" height="8" rx="4" fill="\(g)" fill-opacity="\(a)"/>
         </svg>
         """
         return NSImage(data: Data(svg.utf8))
