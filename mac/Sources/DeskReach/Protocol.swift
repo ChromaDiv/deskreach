@@ -14,7 +14,7 @@ enum Wire {
     static let magic = Array("DRK1".utf8)
     enum In: UInt8 { case config = 1, frame = 2, keyframe = 3 }
     enum Touch: UInt8 { case down = 0, up = 1, move = 2 }
-    enum Key: UInt8 { case back = 1, home = 2, recents = 3, notifications = 4, lock = 5, apps = 7, backspace = 10, enter = 11 }
+    enum Key: UInt8 { case back = 1, home = 2, recents = 3, notifications = 4, lock = 5, apps = 7, screenOff = 8, screenOn = 9, backspace = 10, enter = 11 }
 }
 
 /// Control packets, Mac → phone. Coordinates are 0…1 of the phone screen.

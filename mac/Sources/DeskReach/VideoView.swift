@@ -148,6 +148,8 @@ final class VideoView: NSView {
     @objc func showNotifications(_ s: Any?) { send?(Out.key(.notifications)) }
     @objc func lockPhone(_ s: Any?) { send?(Out.key(.lock)) }
     @objc func showApps(_ s: Any?) { send?(Out.key(.apps)) }
+    var onTogglePhoneScreen: (() -> Void)?
+    @objc func togglePhoneScreen(_ s: Any?) { onTogglePhoneScreen?() }
     @objc func paste(_ s: Any?) {
         if let t = NSPasteboard.general.string(forType: .string), !t.isEmpty { send?(Out.text(t)) }
     }

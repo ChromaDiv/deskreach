@@ -176,6 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Open or Close Notifications", #selector(VideoView.showNotifications(_:)), "4"),
             item("App Drawer", #selector(VideoView.showApps(_:)), "5"),
             item("Lock Phone", #selector(VideoView.lockPhone(_:)), "l"),
+            item("Turn Phone Screen Off or On", #selector(VideoView.togglePhoneScreen(_:)), "0"),
             .separator(),
             item("Devices", #selector(AppDelegate.showDevices(_:)), "d"),
         ]))

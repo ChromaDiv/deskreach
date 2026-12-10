@@ -34,6 +34,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var hoverTimer: Timer?
     private var shadowTimer: Timer?
     private var monitors: [Any] = []
+    private var phoneScreenOff = false // the phone's own display turned off while mirroring
+    private var screenButton: BarButton?
     private var chromeShown = true
     private var showingVideo = false
     var onClose: (() -> Void)?
@@ -83,6 +85,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         content.addSubview(video)
 
         buttons.spacing = 8 // iPhone Mirroring spaces its bar buttons widely
+        let screen = BarButton(symbol: "iphone", label: "Turn phone screen off", target: self, action: #selector(togglePhoneScreen))
+        screenButton = screen
+        buttons.addArrangedSubview(screen)
         for (symbol, label, key) in [("chevron.down", "Open or close notifications", Wire.Key.notifications),
                                      ("arrowtriangle.backward", "Back", .back), ("circle", "Home", .home),
                                      ("square", "Recent apps", .recents), ("", "App drawer", .apps)] {
@@ -116,6 +121,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         ])
 
         video.send = { [weak self] d in self?.conn?.send(d) }
+        video.onTogglePhoneScreen = { [weak self] in self?.togglePhoneScreen() }
         video.onVideoSize = { [weak self] s in self?.fit(s) }
         video.onFirstFrame = { [weak self] in self?.status.isHidden = true; self?.showingVideo = true }
         fit(video.videoSize)
@@ -318,8 +324,13 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         if server?.isRunning != true { server = DeviceFinder.startServer(device.serial, token: token) }
         let c = MirrorConnection(endpoint: endpoint, code: token ?? "000000")
         let rate = RateControl(), wireless = device.wireless
+        var first = true
         c.onPacket = { [weak self, weak c] t, pts, p in
             self?.video.handle(t, p)
+            if first { // a new connection: put the phone's screen back the way it was chosen
+                first = false
+                DispatchQueue.main.async { if self?.phoneScreenOff == true { c?.send(Out.key(.screenOff)) } }
+            }
             // Keyframes are big by nature; judging the network by them would cut quality for nothing.
             // Only on Wi-Fi: the cable has room for full quality, so a dip there would only cost sharpness.
             if t == .frame, wireless, let q = rate.frame(ptsMicros: pts, now: CACurrentMediaTime()) {
@@ -352,6 +363,19 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             self.say("Waiting for \(self.device.name)…")
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if gen == self.session { self.reconnect() } }
         }
+    }
+
+    /// Turns the phone's own screen off (mirroring carries on) or back on. The phone turns it back on by
+    /// itself when the session ends, or when its power button is pressed.
+    @objc func togglePhoneScreen() {
+        phoneScreenOff.toggle()
+        conn?.send(Out.key(phoneScreenOff ? .screenOff : .screenOn))
+        let label = phoneScreenOff ? "Turn phone screen on" : "Turn phone screen off"
+        screenButton?.image = NSImage(systemSymbolName: phoneScreenOff ? "iphone.slash" : "iphone", accessibilityDescription: label)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+        screenButton?.toolTip = label
+        screenButton?.setAccessibilityLabel(label)
+        window.makeFirstResponder(video)
     }
 
     @objc private func press(_ b: NSButton) {

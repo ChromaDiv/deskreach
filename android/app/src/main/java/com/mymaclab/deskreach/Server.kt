@@ -104,6 +104,7 @@ class Server private constructor() {
             } catch (_: IOException) {
             } finally {
                 Keyboard.off()
+                if (PhoneDisplay.off) PhoneDisplay.set(on = true) // never leave the phone with its screen dark
             }
         }
     }
@@ -250,6 +251,8 @@ class Server private constructor() {
             2 -> input.key(KeyEvent.KEYCODE_HOME)
             3 -> input.key(KeyEvent.KEYCODE_APP_SWITCH)
             7 -> thread(isDaemon = true) { toggleAppDrawer() }
+            8 -> PhoneDisplay.set(on = false) // phone screen off, mirroring carries on
+            9 -> PhoneDisplay.set(on = true)
             4 -> thread(isDaemon = true) { toggleShade() }
             5 -> input.key(KeyEvent.KEYCODE_POWER)
             10 -> input.typeKey(KeyEvent.KEYCODE_DEL)
@@ -281,6 +284,54 @@ object Keyboard {
         val prev = runCatching { java.io.File(SAVED).readText().trim() }.getOrDefault("")
         if (prev.isNotEmpty()) sh("ime", "set", prev)
     }
+}
+
+/**
+ * Turns the phone's own display panel off and on while mirroring carries on (like scrcpy's "turn screen off"):
+ * the phone stays awake and DeskReach keeps showing and controlling it. Uses hidden calls: on Android 14+
+ * the display tokens come from DisplayControl, which lives in services.jar and has to be loaded by hand.
+ */
+object PhoneDisplay {
+    private const val OFF = 0
+    private const val NORMAL = 2
+    @Volatile var off = false
+        private set
+
+    private val displayControl: Class<*>? by lazy {
+        runCatching {
+            val factory = Class.forName("com.android.internal.os.ClassLoaderFactory")
+            val create = factory.getDeclaredMethod("createClassLoader", String::class.java, String::class.java, String::class.java,
+                ClassLoader::class.java, Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, String::class.java)
+            val loader = create.invoke(null, "/system/framework/services.jar", null, null, ClassLoader.getSystemClassLoader(), 0, true, null) as ClassLoader
+            val cls = loader.loadClass("com.android.server.display.DisplayControl")
+            val load = Runtime::class.java.getDeclaredMethod("loadLibrary0", Class::class.java, String::class.java)
+            load.isAccessible = true
+            load.invoke(Runtime.getRuntime(), cls, "android_servers")
+            cls
+        }.getOrNull()
+    }
+
+    private fun tokens(): List<android.os.IBinder> {
+        val sc = Class.forName("android.view.SurfaceControl")
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            val dc = displayControl ?: return emptyList()
+            val ids = dc.getMethod("getPhysicalDisplayIds").invoke(null) as LongArray
+            val get = dc.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
+            return ids.toList().mapNotNull { get.invoke(null, it) as? android.os.IBinder }
+        }
+        return listOfNotNull(sc.getMethod("getInternalDisplayToken").invoke(null) as? android.os.IBinder)
+    }
+
+    /** Returns false if this phone doesn't allow it. */
+    fun set(on: Boolean): Boolean = runCatching {
+        val sc = Class.forName("android.view.SurfaceControl")
+        val power = sc.getMethod("setDisplayPowerMode", android.os.IBinder::class.java, Int::class.javaPrimitiveType)
+        val all = tokens()
+        if (all.isEmpty()) return false
+        all.forEach { power.invoke(null, it, if (on) NORMAL else OFF) }
+        off = !on
+        true
+    }.getOrElse { System.err.println("DeskReach: phone screen power: $it"); false }
 }
 
 /** Injects input events through the hidden InputManager(Global).injectInputEvent. */
