@@ -41,6 +41,9 @@ enum AppIcon {
 
     static func image(style s: String, tint: String, systemDark: Bool) -> NSImage? {
         tintName = tint
+        // No setting at all is Default + Light: macOS removes the value rather than storing "RegularLight"
+        // (seen in icon.log). Only the "…Automatic" styles follow the system's light or dark mode.
+        if s.isEmpty { return image(style: "Regular", dark: false) }
         return image(style: s, dark: s.hasSuffix("Dark") ? true : s.hasSuffix("Light") ? false : systemDark)
     }
 
