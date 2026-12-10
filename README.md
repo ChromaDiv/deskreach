@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/icon.png" width="112" alt="DeskReach icon">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/icon-dark.png">
+    <img src="docs/images/icon-light.png" width="112" alt="DeskReach icon">
+  </picture>
 </p>
 
 <h1 align="center">DeskReach</h1>
