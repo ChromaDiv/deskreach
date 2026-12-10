@@ -16,8 +16,10 @@ sdkmanager --sdk_root="$HOME/Library/Android/sdk" "platforms;android-35" "build-
 ```sh
 cd android
 echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
-JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew assembleDebug
+JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew assembleRelease   # small, shrunk build; the Mac app bundles it
 ```
+
+When you change the phone app, raise `versionCode` in `android/app/build.gradle.kts` and `DeviceFinder.phoneAppVersion` on the Mac together: the Mac app updates phones that have an older version.
 
 ## Mac app
 

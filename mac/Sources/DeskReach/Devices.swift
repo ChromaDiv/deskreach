@@ -106,10 +106,15 @@ final class DeviceFinder: ObservableObject {
             .flatMap { UInt16($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
-    /// Installs the phone side if it's missing (the APK is bundled in the app by build-app.sh).
+    /// The phone app bundled in this Mac app (android/app/build.gradle.kts versionCode). Keep them in step.
+    static let phoneAppVersion = 2
+
+    /// Installs the phone side if it's missing or older than the one bundled (build-app.sh puts it inside).
     static func ensureInstalled(_ serial: String) {
-        guard let adb, run(adb, ["-s", serial, "shell", "pm", "path", package])?.contains("package:") != true,
-              let apk = Bundle.main.path(forResource: "DeskReach", ofType: "apk") else { return }
+        guard let adb, let apk = Bundle.main.path(forResource: "DeskReach", ofType: "apk") else { return }
+        let info = run(adb, ["-s", serial, "shell", "dumpsys", "package", package]) ?? ""
+        let installed = info.firstMatch(of: #/versionCode=(\d+)/#).flatMap { Int($0.1) } ?? 0
+        guard installed < phoneAppVersion else { return }
         _ = run(adb, ["-s", serial, "install", "-r", apk])
     }
 

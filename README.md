@@ -41,6 +41,11 @@ Apple's iPhone Mirroring puts your iPhone on your Mac. DeskReach does the same f
 - Android's buttons sit in the bar: notifications, Back ◁, Home ○, Recents □ and the app drawer, plus a button that turns the phone's own screen off while you keep using it from the Mac.
 - Resize from any edge or corner and the phone's shape is kept. Zoom with ⌘+ and ⌘−, or show the phone at its real physical size with ⌘9.
 - Light and dark app icons that follow your Mac's appearance.
+
+**A phone app that gets you connected**
+- A live status card: *Showing on your Mac*, *Ready for your Mac*, or *Let's connect your Mac*.
+- Each setup step opens the exact switch in Settings, highlighted, instead of leaving you to hunt for it.
+- Light and dark, in DeskReach's colours; adaptive and themed icons. The Mac app keeps it up to date by itself.
 - The phone stays awake while you use it from the Mac, and its own screen timeout comes back afterwards.
 
 <p align="center"><img src="docs/images/bar.png" width="560" alt="The top bar at three window widths"></p>

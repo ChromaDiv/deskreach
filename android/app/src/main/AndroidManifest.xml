@@ -3,11 +3,13 @@
     <!-- The Mac starts DeskReach's Server over adb as the shell user. INTERNET is only for the invisible
          keyboard's localhost socket, which receives the Mac's typing from the Server. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The setup screen shows the phone's Wi-Fi address. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

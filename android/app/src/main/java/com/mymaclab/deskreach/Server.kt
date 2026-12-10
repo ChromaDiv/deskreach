@@ -315,6 +315,9 @@ object StayAwake {
  * the phone stays awake and DeskReach keeps showing and controlling it. Uses hidden calls: on Android 14+
  * the display tokens come from DisplayControl, which lives in services.jar and has to be loaded by hand.
  */
+// Hidden calls are expected here: this runs inside the server as the shell user (started by the Mac through
+// adb), never in the app process, so app hidden-API restrictions don't apply.
+@android.annotation.SuppressLint("BlockedPrivateApi", "PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi")
 object PhoneDisplay {
     private const val OFF = 0
     private const val NORMAL = 2

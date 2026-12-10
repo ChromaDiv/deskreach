@@ -12,6 +12,6 @@ cp Info.plist "$APP/Contents/"
 # The phone side, installed on phones that don't have it yet.
 mkdir -p "$APP/Contents/Resources"
 cp AppIcon.icns AppIconDark.icns "$APP/Contents/Resources/" # made from design/icon.svg by design/make-icons.sh
-cp ../android/app/build/outputs/apk/debug/app-debug.apk "$APP/Contents/Resources/DeskReach.apk"
+cp ../android/app/build/outputs/apk/release/app-release.apk "$APP/Contents/Resources/DeskReach.apk" # ./gradlew assembleRelease
 codesign --force --sign - "$APP"
 echo "built $APP"
