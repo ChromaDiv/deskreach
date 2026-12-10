@@ -99,7 +99,13 @@ sealed class MirrorWindow : Window
         Content = root;
         foreach (var e in new FrameworkElement[] { title, rail }) { e.Opacity = 0; e.IsHitTestVisible = false; }
         root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => Hover(e.GetCurrentPoint(root).Position)), true);
-        root.PointerExited += (_, _) => ShowChrome(false);
+        // PointerExited also arrives (bubbled) when the pointer moves between the chrome's buttons, and over the bar's drag
+        // area Windows sends no pointer events at all: so whether the pointer has left is judged from the real cursor.
+        root.PointerExited += (_, _) => { if (!CursorInWindow()) ShowChrome(false); };
+        watch = DispatcherQueue.CreateTimer(); // a field: a timer only a local holds can be collected and stop
+        watch!.Interval = TimeSpan.FromMilliseconds(150);
+        watch.Tick += (_, _) => { if (chromeShown && !down && !CursorInWindow()) ShowChrome(false); };
+        watch.Start();
         title.SizeChanged += (_, _) => DragRegion();
 
 
@@ -127,6 +133,8 @@ sealed class MirrorWindow : Window
     RowDefinition titleRow = null!;
     ColumnDefinition railCol = null!;
     int chromeGen;
+    (int x, int y) shift; // how far the grown window was nudged to stay on screen
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? watch;
     bool grown; // the window currently includes the bar's row and the rail's column
 
     /// The chrome appears when the pointer reaches the phone's top or left edge, and goes when it moves onto the phone
@@ -153,10 +161,17 @@ sealed class MirrorWindow : Window
             if (grow == grown) return; // once each way, however often the pointer crosses the edge
             grown = grow;
             var r = new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-            int sx = grow ? 1 : -1;
             titleRow.Height = new GridLength(grow ? dy / k : 0);
             railCol.Width = new GridLength(grow ? dx / k : 0);
-            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(r.X - sx * dx, r.Y - sx * dy, r.Width + sx * dx, r.Height + sx * dy));
+            if (grow)
+            {
+                // Against the screen's left or top edge there's no room outside: shift just enough to keep the bar and
+                // rail on screen, and remember it to put the phone back where it was when they hide.
+                var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+                shift = (Math.Max(0, work.X - (r.X - dx)), Math.Max(0, work.Y - (r.Y - dy)));
+                AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(r.X - dx + shift.x, r.Y - dy + shift.y, r.Width + dx, r.Height + dy));
+            }
+            else AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(r.X + dx - shift.x, r.Y + dy - shift.y, r.Width - dx, r.Height - dy));
         }
         if (show) Grow(true);
         var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
@@ -171,6 +186,15 @@ sealed class MirrorWindow : Window
         sb.Begin();
         title.IsHitTestVisible = rail.IsHitTestVisible = show;
         DragRegion();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out Windows.Graphics.PointInt32 p);
+
+    bool CursorInWindow()
+    {
+        if (!GetCursorPos(out var c)) return true;
+        var (pos, size) = (AppWindow.Position, AppWindow.Size);
+        return c.X >= pos.X && c.Y >= pos.Y && c.X < pos.X + size.Width && c.Y < pos.Y + size.Height;
     }
 
     /// While the bar shows, it drags the window (except its buttons); hidden, nothing catches the phone's touches.
