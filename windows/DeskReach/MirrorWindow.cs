@@ -132,7 +132,11 @@ sealed class MirrorWindow : Window
 
     RowDefinition titleRow = null!;
     ColumnDefinition railCol = null!;
-    int chromeGen;
+    double grow; // 0 just the phone … 1 bar and rail fully out
+    int growDx, growDy;
+    Windows.Graphics.RectInt32 baseRect; // the phone-only window
+    bool animating;
+    long lastTick;
     (int x, int y) shift; // how far the grown window was nudged to stay on screen
     Microsoft.UI.Dispatching.DispatcherQueueTimer? watch;
     bool grown; // the window currently includes the bar's row and the rail's column
@@ -142,7 +146,7 @@ sealed class MirrorWindow : Window
     void Hover(Windows.Foundation.Point p)
     {
         if (down) return;
-        double top = grown ? TitleH : 0, left = grown ? Rail : 0; // where the phone starts (not ActualHeight: layout may lag a move)
+        double top = chromeShown ? TitleH : 0, left = chromeShown ? Rail : 0; // where the phone starts once settled (layout lags a move)
         if (p.Y < top + 10 || p.X < left + 10) ShowChrome(true);
         else if (p.Y > top + 28 && p.X > left + 28) ShowChrome(false);
     }
@@ -153,39 +157,43 @@ sealed class MirrorWindow : Window
     {
         if (show == chromeShown) return;
         chromeShown = show;
-        int gen = ++chromeGen;
-        var k = Ui.Scale(this);
-        int dx = (int)Math.Round(Rail * k), dy = (int)Math.Round(TitleH * k);
-        void Grow(bool grow)
-        {
-            if (grow == grown) return; // once each way, however often the pointer crosses the edge
-            grown = grow;
-            var r = new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-            titleRow.Height = new GridLength(grow ? dy / k : 0);
-            railCol.Width = new GridLength(grow ? dx / k : 0);
-            if (grow)
-            {
-                // Against the screen's left or top edge there's no room outside: shift just enough to keep the bar and
-                // rail on screen, and remember it to put the phone back where it was when they hide.
-                var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-                shift = (Math.Max(0, work.X - (r.X - dx)), Math.Max(0, work.Y - (r.Y - dy)));
-                AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(r.X - dx + shift.x, r.Y - dy + shift.y, r.Width + dx, r.Height + dy));
-            }
-            else AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(r.X + dx - shift.x, r.Y + dy - shift.y, r.Width - dx, r.Height - dy));
-        }
-        if (show) Grow(true);
-        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        foreach (var target in new DependencyObject[] { title, rail })
-        {
-            var an = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation { To = show ? 1 : 0, Duration = TimeSpan.FromMilliseconds(show ? 200 : 170) };
-            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(an, target);
-            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(an, "Opacity");
-            sb.Children.Add(an);
-        }
-        if (!show) sb.Completed += (_, _) => { if (gen == chromeGen && !chromeShown) Grow(false); };
-        sb.Begin();
         title.IsHitTestVisible = rail.IsHitTestVisible = show;
         DragRegion();
+        var k = Ui.Scale(this);
+        int dx = (int)Math.Round(Rail * k), dy = (int)Math.Round(TitleH * k);
+        // Where the phone-only window is: the current window when fully in or out (the user may have moved or resized it).
+        if (grow == 0)
+        {
+            baseRect = new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+            // Against the screen's left or top edge there's no room outside: shift just enough to keep the bar and rail
+            // on screen; the phone goes back where it was as they hide.
+            var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+            shift = (Math.Max(0, work.X - (baseRect.X - dx)), Math.Max(0, work.Y - (baseRect.Y - dy)));
+        }
+        else if (grow == 1)
+            baseRect = new Windows.Graphics.RectInt32(AppWindow.Position.X + dx - shift.x, AppWindow.Position.Y + dy - shift.y, AppWindow.Size.Width - dx, AppWindow.Size.Height - dy);
+        growDx = dx; growDy = dy;
+        if (!animating) { animating = true; lastTick = Stopwatch.GetTimestamp(); Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Animate; }
+    }
+
+    /// One frame of the chrome growing in or shrinking out: the window grows outward from the phone (which stays put)
+    /// as the bar and rail fade in. 200 ms in, 170 ms out, eased, as on the Mac; reverses smoothly mid-way.
+    void Animate(object? _, object __)
+    {
+        long now = Stopwatch.GetTimestamp();
+        double dt = (now - lastTick) / (double)Stopwatch.Frequency;
+        lastTick = now;
+        grow = chromeShown ? Math.Min(1, grow + dt / 0.200) : Math.Max(0, grow - dt / 0.170);
+        double e = 1 - Math.Pow(1 - grow, 3); // ease out
+        var k = Ui.Scale(this);
+        int ox = (int)Math.Round(growDx * e), oy = (int)Math.Round(growDy * e);
+        int sx = (int)Math.Round(shift.x * e), sy = (int)Math.Round(shift.y * e);
+        railCol.Width = new GridLength(ox / k);
+        titleRow.Height = new GridLength(oy / k);
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(baseRect.X - ox + sx, baseRect.Y - oy + sy, baseRect.Width + ox, baseRect.Height + oy));
+        title.Opacity = rail.Opacity = e;
+        grown = grow > 0;
+        if (grow is 0 or 1) { animating = false; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Animate; }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out Windows.Graphics.PointInt32 p);
@@ -388,7 +396,7 @@ sealed class MirrorWindow : Window
 
     void Size(double k)
     {
-        if (chromeShown) { chromeShown = false; chromeGen++; title.Opacity = rail.Opacity = 0; title.IsHitTestVisible = rail.IsHitTestVisible = false; titleRow.Height = new GridLength(0); railCol.Width = new GridLength(0); grown = false; DragRegion(); }
+        if (chromeShown || grow > 0) { chromeShown = false; grow = 0; if (animating) { animating = false; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Animate; } title.Opacity = rail.Opacity = 0; title.IsHitTestVisible = rail.IsHitTestVisible = false; titleRow.Height = new GridLength(0); railCol.Width = new GridLength(0); grown = false; DragRegion(); }
         var (aw, ah) = Ui.WorkArea(this);
         k = Math.Min(Math.Max(k, MinWidth() / videoW), ah / videoH);
         Ui.Resize(this, videoW * k, videoH * k);
