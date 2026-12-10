@@ -160,3 +160,10 @@ You never need to keep it open; the Mac does the mirroring by itself.
 ## 8. The Mac app's icon
 
 DeskReach's icon is just its artwork. macOS supplies the background and restyles it for every **Icon & widget style** in System Settings ▸ Appearance (Default, Dark, Clear and Tinted), so it always matches your other icons.
+
+<p align="center">
+  <img src="images/icon-light.png" width="140" alt="DeskReach's icon in light mode">
+  &nbsp;&nbsp;&nbsp;
+  <img src="images/icon-dark.png" width="140" alt="DeskReach's icon in dark mode">
+</p>
+<p align="center"><sub>Light and Dark</sub></p>
