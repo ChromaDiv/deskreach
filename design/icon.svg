@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- DeskReach app icon: a frosted-glass Mac display with a phone in front of it, on an indigo-to-cyan
+       gradient. The macOS icon grid: an 824 pt body (squircle) centred, 100 pt margin. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6A4DFF"/>
+      <stop offset="0.55" stop-color="#3A6BF5"/>
+      <stop offset="1" stop-color="#16C3D9"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bodyRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.50"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="glassRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.30"/>
+    </linearGradient>
+    <linearGradient id="phone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E4ECFF"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7B5CFF"/>
+      <stop offset="1" stop-color="#18C8DB"/>
+    </linearGradient>
+    <linearGradient id="screenGlint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.38"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="drop" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#0B1450" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#0B1450" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- body -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sheen)"/>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#bodyRim)" stroke-width="4"/>
+
+  <!-- Mac display: frosted glass, with its stand -->
+  <path d="M432 626 h104 l16 64 h-136 z" fill="#FFFFFF" fill-opacity="0.32"/>
+  <rect x="396" y="688" width="176" height="18" rx="9" fill="#FFFFFF" fill-opacity="0.42"/>
+  <rect x="214" y="270" width="540" height="360" rx="42" fill="url(#glass)" stroke="url(#glassRim)" stroke-width="5"/>
+  <rect x="240" y="296" width="488" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.35"/>
+
+  <!-- phone, in front -->
+  <ellipse cx="668" cy="792" rx="138" ry="26" fill="url(#drop)"/>
+  <rect x="566" y="402" width="210" height="382" rx="50" fill="url(#phone)"/>
+  <rect x="583" y="419" width="176" height="348" rx="36" fill="url(#screen)"/>
+  <path d="M583 455 a36 36 0 0 1 36 -36 h96 l-132 200 z" fill="url(#screenGlint)"/>
+  <rect x="645" y="434" width="52" height="13" rx="6.5" fill="#0D1240" fill-opacity="0.55"/>
+  <rect x="637" y="742" width="68" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.75"/>
+</svg>
