@@ -72,12 +72,11 @@ sealed class MirrorWindow : Window
         nav.VerticalAlignment = VerticalAlignment.Top;
         power.Margin = new Thickness(0, 0, 0, 8);
         var rail = new Grid { Width = Rail, HorizontalAlignment = HorizontalAlignment.Left };
-        rail.Children.Add(Brand(nav));
+        rail.Children.Add(Brand(nav, power));
         rail.Children.Add(nav);
         rail.Children.Add(power);
         // Pinned to the frame's top and left: the edges that grow, so the bar and rail ride them without relayout.
-        // Always dark, in light mode too: the frame belongs to the phone's dark screen, not to the desktop around it.
-        frameRoot = new Grid { Opacity = 0, RequestedTheme = ElementTheme.Dark };
+        frameRoot = new Grid { Opacity = 0 }; // follows Windows' light or dark mode
         frameRoot.Children.Add(rail);
         frameRoot.Children.Add(title);
         frame.Content = frameRoot;
@@ -99,7 +98,7 @@ sealed class MirrorWindow : Window
         body.Children.Add(overlay);
         body.Children.Add(touch);
 
-        var root = new Grid { RequestedTheme = ElementTheme.Dark };
+        var root = new Grid();
         body.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
         root.Children.Add(body);
         Content = root;
@@ -265,7 +264,7 @@ sealed class MirrorWindow : Window
 
     /// The rail's lower part: a deep jade panel cut on a diagonal below the buttons, with "DeskReach by ChromaDiv"
     /// running up it. Redrawn as the window's height changes; the name hides when there isn't room for it.
-    static Grid Brand(FrameworkElement above)
+    static Grid Brand(FrameworkElement above, Control onPanel)
     {
         const double Cut = Rail; // the join rises 45° to the right
         var jade = Windows.UI.Color.FromArgb(255, 0x17, 0xC9, 0x8B);
@@ -273,29 +272,24 @@ sealed class MirrorWindow : Window
         var fill = new LinearGradientBrush
         {
             MappingMode = BrushMappingMode.Absolute,
-            GradientStops =
-            {
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x1B, 0x7A, 0x5E), Offset = 0 },    // soft jade
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x14, 0x5C, 0x48), Offset = 0.35 }, // forest jade
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0E, 0x3B, 0x30), Offset = 0.7 },
-                new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0B, 0x26, 0x20), Offset = 1 },    // near-black jade
-            },
+            GradientStops = { new GradientStop { Offset = 0 }, new GradientStop { Offset = 0.35 }, new GradientStop { Offset = 0.7 }, new GradientStop { Offset = 1 } },
         };
         // Layered sheets: a lighter, translucent jade sheet peeks out above the main panel, which casts a soft shadow on it.
         const double Peek = 12;
-        var sheet = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(150, 0x2E, 0x9C, 0x7A)) };
+        var sheetBrush = new SolidColorBrush();
+        var sheet = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = sheetBrush };
+        var shadeTop = new GradientStop { Offset = 1 };
+        var shadeEdge = new GradientStop { Offset = 0 };
         var shade = new Microsoft.UI.Xaml.Shapes.Polygon
         {
-            Fill = new LinearGradientBrush
-            {
-                StartPoint = new Windows.Foundation.Point(0, 1), EndPoint = new Windows.Foundation.Point(0, 0),
-                GradientStops = { new GradientStop { Color = Windows.UI.Color.FromArgb(140, 0x06, 0x14, 0x10), Offset = 0 }, new GradientStop { Color = Windows.UI.Color.FromArgb(0, 0x06, 0x14, 0x10), Offset = 1 } },
-            },
+            Fill = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 1), EndPoint = new Windows.Foundation.Point(0, 0), GradientStops = { shadeEdge, shadeTop } },
         };
         var panel = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = fill };
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        name.Children.Add(new TextBlock { Text = "DeskReach", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), CharacterSpacing = 20 });
-        name.Children.Add(new TextBlock { Text = "by ChromaDiv", FontSize = 10.5, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA9, 0xE6, 0xCF)), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) });
+        var title = new TextBlock { Text = "DeskReach", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, CharacterSpacing = 20 };
+        var by = new TextBlock { Text = "by ChromaDiv", FontSize = 10.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) };
+        name.Children.Add(title);
+        name.Children.Add(by);
         name.RenderTransform = new RotateTransform { Angle = -90 }; // reads bottom to top
         var canvas = new Canvas();
         canvas.Children.Add(sheet);
@@ -324,6 +318,23 @@ sealed class MirrorWindow : Window
             Canvas.SetLeft(name, (w - thick) / 2);
             Canvas.SetTop(name, bottom);
         }
+        // Dark mode: deep jade under white text. Light mode: fresh mint under deep-jade text. Both keep the jade identity.
+        static Windows.UI.Color C(uint argb) => Windows.UI.Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+        void Paint()
+        {
+            bool dark = g.ActualTheme == ElementTheme.Dark;
+            uint[] stops = dark ? [0xFF1B7A5E, 0xFF145C48, 0xFF0E3B30, 0xFF0B2620] : [0xFF8FD9BD, 0xFFB5E7D3, 0xFFD3F1E5, 0xFFE6F7F0];
+            for (int i = 0; i < 4; i++) fill.GradientStops[i].Color = C(stops[i]);
+            sheetBrush.Color = dark ? C(0x962E9C7A) : C(0x8C5FC9A3);
+            shadeEdge.Color = dark ? C(0x8C061410) : C(0x400B4A37);
+            shadeTop.Color = dark ? C(0x00061410) : C(0x000B4A37);
+            var text = dark ? C(0xFFFFFFFF) : C(0xFF0C4535);
+            title.Foreground = new SolidColorBrush(text);
+            by.Foreground = new SolidColorBrush(dark ? C(0xFFA9E6CF) : C(0xFF1F7D60));
+            onPanel.Foreground = new SolidColorBrush(text);
+        }
+        g.ActualThemeChanged += (_, _) => Paint();
+        g.Loaded += (_, _) => Paint();
         g.SizeChanged += (_, _) => Lay();
         above.SizeChanged += (_, _) => Lay();
         return g;
