@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the Android adaptive icon (background, foreground, monochrome) as vector drawables, from the same
-shapes as design/icon.svg. Foreground and monochrome are scaled into the adaptive icon's 66 dp safe circle."""
+shapes as the Mac icon (design/DeskReach.icon). Foreground and monochrome are scaled into the adaptive icon's 66 dp safe circle."""
 import os
 RES = os.path.join(os.path.dirname(__file__), "../android/app/src/main/res")
 

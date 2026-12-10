@@ -1,11 +1,10 @@
 import AppKit
 
 /// DeskReach's Dock icon for each of macOS's Icon & widget styles (System Settings ▸ Appearance):
-///  - Default: the full-colour icons (AppIcon / AppIconDark in the bundle);
-///  - Clear: see-through frosted glass with a white glyph (lighter glass for Light, darker for Dark);
-///  - Tinted: the glyph in the chosen tint colour, on a near-black body (Dark) or a pale tinted one (Light).
-/// macOS restyles an app's bundled icon for Clear and Tinted by itself, but not an icon the app sets while
-/// running, so DeskReach draws those two styles itself, from the same shapes as design/icon.svg.
+///  - Default, Dark, Clear Light, Clear Dark: Apple's own Liquid Glass renderings (Icons/*.png);
+///  - Tinted: drawn here as see-through glass with the glyph in the chosen tint, because macOS's tinted icons
+///    take their colour from the wallpaper, which a fixed rendering can't.
+/// macOS doesn't restyle an icon an app sets while running, so DeskReach picks the right one itself.
 enum AppIcon {
     /// The current style and tint, e.g. ("RegularDark", "Graphite"), ("ClearAutomatic", ""). Asked of
     /// `defaults` each time: the in-process preferences cache can keep an old value after the setting changes
@@ -48,20 +47,20 @@ enum AppIcon {
     }
 
     static func image(style s: String, dark: Bool) -> NSImage? {
-        // Like macOS's own Clear and Tinted icons: see-through glass that takes on what's behind it, a soft
-        // sheen across the top and a light rim, and a light, slightly see-through glyph.
-        if s.hasPrefix("Clear") {
-            return dark
-                ? glass(body: "#000000", bodyAlpha: 0.52, sheen: 0.16, glyph: "#FFFFFF", glyphAlpha: 0.9)
-                : glass(body: "#FFFFFF", bodyAlpha: 0.68, sheen: 0.35, glyph: "#26272C", glyphAlpha: 0.88)
-        }
+        // Default, Dark and Clear are Apple's own Liquid Glass renderings of design/DeskReach.icon (made by
+        // design/make-icon-composer.sh with Icon Composer's ictool), bundled as Icons/*.png.
+        if s.hasPrefix("Clear") { return rendered(dark ? "ClearDark" : "ClearLight") }
         if s.hasPrefix("Tinted") {
             let tint = tintHex(tintName)
             return dark
                 ? glass(body: "#000000", bodyAlpha: 0.3, sheen: 0.16, glyph: mix(tint, "#FFFFFF", 0.62), glyphAlpha: 0.85)
                 : glass(body: mix(tint, "#FFFFFF", 0.85), bodyAlpha: 0.88, sheen: 0.35, glyph: mix(tint, "#000000", 0.45), glyphAlpha: 0.92)
         }
-        return Bundle.main.image(forResource: dark ? "AppIconDark" : "AppIcon")
+        return rendered(dark ? "Dark" : "Default")
+    }
+
+    private static func rendered(_ name: String) -> NSImage? {
+        Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Icons").flatMap(NSImage.init(contentsOf:))
     }
 
     private static func rr(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ r: Double) -> String {
