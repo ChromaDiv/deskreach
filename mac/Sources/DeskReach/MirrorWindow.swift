@@ -8,8 +8,8 @@ import Combine
 /// the pointer leaves the top bar, leaving only the phone screen. The bar drags the window; the screen
 /// itself (status bar included) stays fully touchable.
 final class MirrorWindowController: NSObject, NSWindowDelegate {
-    static let bar: CGFloat = 32   // top bar height
-    static let edge: CGFloat = 10  // frame width at the sides and bottom
+    static let bar: CGFloat = 39   // top bar height (measured against iPhone Mirroring)
+    static let edge: CGFloat = 8   // frame width at the sides and bottom
 
     private(set) var device: Device
     private let finder: DeviceFinder
@@ -17,7 +17,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var session = 0 // bumped on every (re)connect, so callbacks from an older connection are ignored
     let window: NSWindow
     private let video = VideoView()
-    private let frame = NSView()
+    private let frame = NSVisualEffectView() // the glass: a blur of what is behind the window
+    private let tint = NSView()               // darkens the glass and draws its rim
     private let frameShape = CAShapeLayer()
     private let buttons = NSStackView()
     private let status = NSTextField(wrappingLabelWithString: "")
@@ -50,13 +51,19 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
         let content = NSView()
         window.contentView = content
-        // Solid charcoal like iPhone Mirroring's frame (a see-through frame took on the wallpaper's colour).
-        frame.wantsLayer = true
-        frameShape.fillColor = NSColor(srgbRed: 0.14, green: 0.14, blue: 0.15, alpha: 1).cgColor
-        frameShape.strokeColor = NSColor(white: 0.32, alpha: 1).cgColor // faint rim, as on the real frame
-        frameShape.lineWidth = 1
-        frame.layer?.addSublayer(frameShape)
+        // Dark glass like iPhone Mirroring's frame: blurred background, tinted dark enough that a colourful
+        // wallpaper only shows faintly, with a soft light rim.
+        frame.material = .hudWindow
+        frame.blendingMode = .behindWindow
+        frame.state = .active
+        frame.appearance = NSAppearance(named: .darkAqua)
         content.addSubview(frame)
+        tint.wantsLayer = true
+        frameShape.fillColor = NSColor(srgbRed: 0.09, green: 0.09, blue: 0.1, alpha: 0.62).cgColor
+        frameShape.strokeColor = NSColor(white: 1, alpha: 0.16).cgColor
+        frameShape.lineWidth = 1
+        tint.layer?.addSublayer(frameShape)
+        content.addSubview(tint)
         video.layer?.masksToBounds = true
         content.addSubview(video)
 
@@ -99,18 +106,27 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private func layout() {
         let b = window.contentView!.bounds, e = Self.edge
         frame.frame = b
+        tint.frame = b
         video.frame = NSRect(x: e, y: e, width: b.width - 2 * e, height: b.height - e - Self.bar)
         let radius = video.frame.width * 0.13 // phone-like screen corners
         video.layer?.cornerRadius = radius
         // Bottom corners concentric with the screen; top corners softer, so the window buttons sit inside them.
-        frameShape.path = roundedRect(b.insetBy(dx: 0.5, dy: 0.5), top: 24, bottom: radius + e)
+        let shape = roundedRect(b.insetBy(dx: 0.5, dy: 0.5), top: 26, bottom: radius + e)
+        frameShape.path = shape
+        frame.maskImage = NSImage(size: b.size, flipped: false) { _ in
+            NSColor.black.setFill()
+            NSBezierPath(cgPath: shape).fill()
+            return true
+        }
         // Traffic lights moved in from the rounded corner (AppKit puts them at x = 7, 27, 47).
         for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
-            window.standardWindowButton(kind)?.setFrameOrigin(NSPoint(x: 18 + CGFloat(i) * 20, y: window.standardWindowButton(kind)?.frame.origin.y ?? 0))
+            guard let button = window.standardWindowButton(kind) else { continue }
+            // Centred 20 pt below the top, as on iPhone Mirroring's bar.
+            button.setFrameOrigin(NSPoint(x: 18 + CGFloat(i) * 20, y: (button.superview?.bounds.height ?? 28) - 20 - button.frame.height / 2))
         }
         let size = buttons.fittingSize
-        // Centred on the traffic lights (they sit in the top 28 pt).
-        buttons.frame = NSRect(x: b.width - size.width - 20, y: b.height - 15 - size.height / 2, width: size.width, height: size.height)
+        // Centred on the traffic lights, 20 pt below the top.
+        buttons.frame = NSRect(x: b.width - size.width - 18, y: b.height - 20 - size.height / 2, width: size.width, height: size.height)
     }
 
     private func roundedRect(_ r: CGRect, top: CGFloat, bottom: CGFloat) -> CGPath {
@@ -137,8 +153,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         let want = Date().timeIntervalSince(lastHover) < 0.8
         guard want != chromeShown else { return }
         chromeShown = want
-        let views: [NSView] = [frame, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
-        if want { views.forEach { $0.isHidden = false } }
+        let views: [NSView] = [frame, tint, buttons] + [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        if want { views.forEach { $0.isHidden = false }; layout() } // AppKit may have moved the window buttons back
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.2
             views.forEach { $0.animator().alphaValue = want ? 1 : 0 }
@@ -274,6 +290,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResize(_ n: Notification) { layout() }
+    // AppKit puts the window buttons back in their default place when the window gains or loses focus.
+    func windowDidBecomeKey(_ n: Notification) { layout() }
+    func windowDidResignKey(_ n: Notification) { layout() }
 
     func windowWillClose(_ n: Notification) {
         hoverTimer?.invalidate()
