@@ -55,6 +55,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         window.isMovableByWindowBackground = true
         window.acceptsMouseMovedEvents = true // so the bar can react to the pointer over this window at once
         window.isReleasedWhenClosed = false
+        // Like iPhone Mirroring: no full screen and no zoom (a phone-shaped window can't fill a Mac display).
+        window.collectionBehavior.insert(.fullScreenNone)
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.minSize = NSSize(width: 270, height: 520) // narrowest width where the bar buttons still fit
         window.delegate = self
 
@@ -156,6 +159,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         barMask.frame = barBox.bounds
         barMask.path = inBar(path)
         CATransaction.commit()
+        window.standardWindowButton(.zoomButton)?.isEnabled = false // macOS turns it back on with focus changes
         // Traffic lights moved in from the rounded corner (AppKit puts them at x = 7, 27, 47).
         for (i, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
             guard let button = window.standardWindowButton(kind) else { continue }
@@ -459,6 +463,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         if n.width < sender.minSize.width { n = size(width: sender.minSize.width) }
         return n
     }
+
+    func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false } // double-clicking the bar
 
     func windowDidResize(_ n: Notification) {
         layout()
