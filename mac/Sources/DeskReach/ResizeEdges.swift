@@ -9,23 +9,24 @@ final class ResizeEdges: NSView {
 
     var active: () -> Bool = { false }
     var screen: () -> NSRect = { .zero }      // the phone screen, in this view's coordinates
+    var radius: () -> CGFloat = { 0 }         // its corner radius
     var resize: (Edge, NSRect, CGPoint) -> Void = { _, _, _ in } // edge, window frame at drag start, pointer moved
 
     private var dragging: (edge: Edge, frame: NSRect, start: CGPoint)?
 
-    private func edge(at p: NSPoint) -> Edge? {
+    /// Which handle is under `p`. The handles follow the screen's rounded outline (corners included, as on
+    /// iPhone Mirroring): a band from 2 pt inside the outline to 6 pt outside it.
+    func edge(at p: NSPoint) -> Edge? {
         guard active() else { return nil }
-        let s = screen(), outside: CGFloat = 6, inside: CGFloat = 2, corner: CGFloat = 18
-        let band = s.insetBy(dx: -outside, dy: -outside)
-        guard band.contains(p), !s.insetBy(dx: inside, dy: inside).contains(p), p.y < s.maxY - corner else { return nil }
-        let left = p.x < s.minX + inside, right = p.x > s.maxX - inside, bottom = p.y < s.minY + inside
-        let nearLeft = p.x < s.minX + corner, nearRight = p.x > s.maxX - corner, nearBottom = p.y < s.minY + corner
-        if (bottom && nearLeft) || (left && nearBottom) { return .bottomLeft }
-        if (bottom && nearRight) || (right && nearBottom) { return .bottomRight }
-        if left { return .left }
-        if right { return .right }
-        if bottom { return .bottom }
-        return nil
+        let s = screen(), r = min(radius(), s.width / 2, s.height / 2)
+        // Distance from p to the rounded rectangle's outline: negative inside, positive outside.
+        let qx = abs(p.x - s.midX) - (s.width / 2 - r), qy = abs(p.y - s.midY) - (s.height / 2 - r)
+        let d = hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
+        guard d >= -2, d <= 6, p.y < s.maxY - r else { return nil } // no handles along the top: the frame comes back there
+        let inBottomCorner = qx > 0 && qy > 0 && p.y < s.midY
+        if inBottomCorner { return p.x < s.midX ? .bottomLeft : .bottomRight }
+        if qy > qx, p.y < s.midY { return .bottom }
+        return p.x < s.midX ? .left : .right
     }
 
     // Only the handles take the pointer; everywhere else clicks go through to the phone screen.

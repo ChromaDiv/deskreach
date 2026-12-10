@@ -1,3 +1,4 @@
+import AppKit
 import CoreMedia
 import Foundation
 
@@ -187,5 +188,15 @@ func selfTest() {
     precondition(feed(0.7, late: 0.15).first == 70, "standing delay cuts to 70")
     _ = feed(30, late: 0)
     precondition(rc.percent == 100, "recovers to 100 when calm")
+    // Resize handles follow the rounded corner: on the curve yes, out at the square corner point no.
+    let edges = ResizeEdges()
+    edges.active = { true }
+    edges.screen = { NSRect(x: 0, y: 0, width: 300, height: 600) }
+    edges.radius = { 40 }
+    precondition(edges.edge(at: NSPoint(x: 10, y: 10)) == .bottomLeft, "handle on the rounded corner")
+    precondition(edges.edge(at: NSPoint(x: -5, y: -5)) == nil, "no handle out at the square corner point")
+    precondition(edges.edge(at: NSPoint(x: -3, y: 300)) == .left && edges.edge(at: NSPoint(x: 302, y: 300)) == .right, "side handles")
+    precondition(edges.edge(at: NSPoint(x: 150, y: -4)) == .bottom, "bottom handle")
+    precondition(edges.edge(at: NSPoint(x: 150, y: 300)) == nil && edges.edge(at: NSPoint(x: -3, y: 590)) == nil, "none inside or along the top")
     print("selftest ok")
 }

@@ -93,6 +93,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         // Resize handles on the screen's visible edges while the frame is hidden (above the screen view).
         edges.active = { [weak self] in self?.chromeShown == false }
         edges.screen = { [weak self] in self?.video.frame ?? .zero }
+        edges.radius = { [weak self] in self?.video.layer?.cornerRadius ?? 0 }
         edges.resize = { [weak self] edge, start, moved in self?.resize(edge, from: start, moved: moved) }
         content.addSubview(edges)
         barBox.wantsLayer = true
