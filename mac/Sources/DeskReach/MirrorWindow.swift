@@ -21,6 +21,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private let tint = NSView()               // darkens the glass and draws its rim
     private let frameShape = CAShapeLayer() // the tint and rim
     private let glassMask = CAShapeLayer()  // the same outline, cutting the glass to shape
+    private let grab = CAShapeLayer()       // an invisible (1% opaque) fill of the window shape: see below
     private let barBox = NSView()           // the top bar's strip, holding the Android buttons
     private let barMask = CAShapeLayer()    // the same outline again, so the buttons show only where the bar is
     private let buttons = NSStackView()
@@ -56,6 +57,12 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
         let content = NSView()
         window.contentView = content
+        // macOS passes clicks on fully see-through pixels to whatever is behind the window. With the frame
+        // hidden, its margin would be see-through, so the edges and corners couldn't be grabbed to resize.
+        // A 1%-opaque fill can't be seen but keeps them grabbable.
+        content.wantsLayer = true
+        grab.fillColor = NSColor(white: 0, alpha: 0.01).cgColor
+        content.layer?.addSublayer(grab)
         // Glass like iPhone Mirroring's frame: the blurred background, darkened a little, with a soft light rim.
         frame.material = .hudWindow
         frame.blendingMode = .behindWindow
@@ -122,6 +129,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         // Bottom corners concentric with the screen; top corners softer, so the window buttons sit inside them.
         CATransaction.begin()
         CATransaction.setDisableActions(true) // resizing the window must not animate the outline
+        grab.path = fullFramePath
         glassMask.frame = frame.bounds
         let path = chromeShown ? fullFramePath : screenFramePath
         frameShape.path = path
@@ -358,9 +366,13 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         layout()
     }
 
+    /// Keeps the phone's shape whichever edge or corner is dragged: the side that moved more leads.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        let s = video.videoSize
-        return NSSize(width: frameSize.width, height: (frameSize.width - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge)
+        let s = video.videoSize, now = sender.frame.size
+        if abs(frameSize.width - now.width) >= abs(frameSize.height - now.height) {
+            return NSSize(width: frameSize.width, height: (frameSize.width - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge)
+        }
+        return NSSize(width: (frameSize.height - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: frameSize.height)
     }
 
     func windowDidResize(_ n: Notification) { layout() }
