@@ -142,7 +142,7 @@ private fun Header() {
             Modifier
                 .size(52.dp)
                 .clip(RoundedCornerShape(15.dp))
-                .background(Brand.gradient),
+                .background(Brand.card),
             contentAlignment = Alignment.Center,
         ) { Glyph(Modifier.size(width = 34.dp, height = 29.dp)) }
         Spacer(Modifier.width(14.dp))
@@ -160,10 +160,9 @@ private fun Header() {
 private fun Glyph(modifier: Modifier) {
     Canvas(modifier) {
         val u = size.width / 112f
-        drawRoundRect(Color.White.copy(alpha = 0.3f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(9 * u))
-        drawRoundRect(Color.White.copy(alpha = 0.9f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(9 * u), style = Stroke(5f * u))
-        drawRoundRect(Color.White, Offset(66 * u, 22 * u), Size(40 * u, 72 * u), CornerRadius(11 * u))
-        drawRoundRect(Brand.Blue, Offset(71 * u, 27 * u), Size(30 * u, 62 * u), CornerRadius(7 * u))
+        drawRoundRect(Brand.Aluminium.copy(alpha = 0.9f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(9 * u), style = Stroke(6f * u))
+        drawRoundRect(Brand.Aluminium, Offset(66 * u, 22 * u), Size(40 * u, 72 * u), CornerRadius(11 * u))
+        drawRoundRect(Brand.Jade, Offset(71 * u, 27 * u), Size(30 * u, 62 * u), CornerRadius(7 * u))
     }
 }
 
@@ -179,7 +178,7 @@ private fun Hero(s: PhoneStatus) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(Brand.gradient)
+            .background(Brand.card)
             .padding(22.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,12 +207,12 @@ private fun Chip(text: String, live: Boolean) {
     Row(
         Modifier
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.2f))
+            .background(Color.White.copy(alpha = 0.1f))
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (live) {
-            Box(Modifier.size(8.dp).alpha(pulse).clip(CircleShape).background(Brand.Live))
+            Box(Modifier.size(8.dp).alpha(pulse).clip(CircleShape).background(Brand.Jade))
             Spacer(Modifier.width(6.dp))
         }
         Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White)
@@ -227,16 +226,16 @@ private fun Artwork(live: Boolean) {
         0.15f, 0.45f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "glow")
     Canvas(Modifier.size(width = 112.dp, height = 96.dp)) {
         val u = size.width / 112f
-        if (live) drawCircle(Color.White.copy(alpha = glow), radius = 46 * u, center = Offset(86 * u, 58 * u))
-        // display and stand
-        drawRoundRect(Color.White.copy(alpha = 0.28f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(8 * u))
-        drawRoundRect(Color.White.copy(alpha = 0.85f), Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(8 * u), style = Stroke(1.5f * u))
-        drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(30 * u, 66 * u), Size(24 * u, 4 * u), CornerRadius(2 * u))
-        // phone
-        drawRoundRect(Color.White, Offset(66 * u, 22 * u), Size(40 * u, 72 * u), CornerRadius(10 * u))
-        drawRoundRect(Brush.linearGradient(listOf(Brand.Indigo, Brand.Cyan), Offset(69 * u, 25 * u), Offset(103 * u, 91 * u)),
+        if (live) drawCircle(Brand.Jade.copy(alpha = glow * 0.7f), radius = 44 * u, center = Offset(86 * u, 58 * u))
+        // display (aluminium frame, dark glass) and stand
+        drawRoundRect(Brand.Aluminium, Offset(0f, 6 * u), Size(84 * u, 56 * u), CornerRadius(8 * u))
+        drawRoundRect(Color(0xFF14161A), Offset(3 * u, 9 * u), Size(78 * u, 50 * u), CornerRadius(6 * u))
+        drawRoundRect(Brand.Aluminium.copy(alpha = 0.7f), Offset(32 * u, 64 * u), Size(20 * u, 6 * u), CornerRadius(2 * u))
+        // phone: silver, its screen lit jade
+        drawRoundRect(Brand.Aluminium, Offset(66 * u, 22 * u), Size(40 * u, 72 * u), CornerRadius(10 * u))
+        drawRoundRect(Brush.linearGradient(listOf(Color(0xFF4FF0B4), Color(0xFF0FB07C)), Offset(69 * u, 25 * u), Offset(103 * u, 91 * u)),
             Offset(69 * u, 25 * u), Size(34 * u, 66 * u), CornerRadius(7 * u))
-        drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(80 * u, 86 * u), Size(12 * u, 2 * u), CornerRadius(1 * u))
+        drawRoundRect(Color.White.copy(alpha = 0.85f), Offset(80 * u, 86 * u), Size(12 * u, 2 * u), CornerRadius(1 * u))
     }
 }
 
@@ -264,16 +263,16 @@ private fun Card(content: @Composable () -> Unit) {
 /** One setup step: number (or tick when done), what it is, and a button that opens the exact switch. */
 @Composable
 private fun Step(n: Int, title: String, detail: String, done: Boolean, action: String? = null, onAction: () -> Unit = {}) {
-    val ring by animateColorAsState(if (done) Brand.Blue else MaterialTheme.colorScheme.outline, label = "ring")
+    val ring by animateColorAsState(if (done) Brand.Jade else MaterialTheme.colorScheme.outline, label = "ring")
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .then(if (done) Modifier.background(Brand.gradient) else Modifier.border(1.5.dp, ring, CircleShape)),
+                .then(if (done) Modifier.background(Brand.Jade) else Modifier.border(1.5.dp, ring, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) Icon(Icons.Default.Check, contentDescription = "Done", tint = Color.White, modifier = Modifier.size(18.dp))
+            if (done) Icon(Icons.Default.Check, contentDescription = "Done", tint = Brand.OnJade, modifier = Modifier.size(18.dp))
             else Text("$n", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(14.dp))

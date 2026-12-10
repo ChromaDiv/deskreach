@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// DeskReach's brand colours (the same as its icons and the phone app).
+/// DeskReach's colours: Android on a Mac. Jade (Android's green, refined) is the one accent, used only where
+/// it means something; graphite and aluminium are the Mac's materials. Same as the icons and the phone app.
 enum Brand {
-    static let indigo = Color(red: 0x6A / 255, green: 0x4D / 255, blue: 0xFF / 255)
-    static let blue = Color(red: 0x3A / 255, green: 0x6B / 255, blue: 0xF5 / 255)
-    static let cyan = Color(red: 0x16 / 255, green: 0xC3 / 255, blue: 0xD9 / 255)
-    static let gradient = LinearGradient(colors: [indigo, blue, cyan], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let jade = Color(red: 0x17 / 255, green: 0xC9 / 255, blue: 0x8B / 255)
+    static let onJade = Color(red: 0x05 / 255, green: 0x2A / 255, blue: 0x1C / 255) // text on jade
+    static let graphite = Color(red: 0x22 / 255, green: 0x25 / 255, blue: 0x2C / 255)
 }
 
 /// Liquid Glass on macOS 26 and later; frosted material before.
@@ -56,14 +56,11 @@ struct PickerView: View {
         .padding(.bottom, 22)
         .frame(width: 420, height: 540)
         .background(alignment: .topLeading) {
-            // A faint glow of the brand colours behind the header, so the glass has some colour of its own.
-            ZStack {
-                Circle().fill(Brand.indigo).frame(width: 260).offset(x: -70, y: -120)
-                Circle().fill(Brand.cyan).frame(width: 220).offset(x: 230, y: -140)
-            }
-            .blur(radius: 70)
-            .opacity(0.35)
-            .allowsHitTesting(false)
+            // One soft jade glow behind the header, so the glass has a little colour of its own.
+            Circle().fill(Brand.jade).frame(width: 280).offset(x: -90, y: -150)
+                .blur(radius: 80)
+                .opacity(0.22)
+                .allowsHitTesting(false)
         }
     }
 }
@@ -74,7 +71,7 @@ private struct Header: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 58, height: 58)
-                .shadow(color: Brand.blue.opacity(0.35), radius: 10, y: 4)
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             VStack(alignment: .leading, spacing: 1) {
                 Text("DeskReach").font(.system(size: 28, weight: .bold)).tracking(-0.5)
                 Text("by ChromaDiv").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
@@ -94,8 +91,8 @@ private struct DeviceCard: View {
         Button(action: open) {
             HStack(spacing: 14) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.gradient)
-                    Image(systemName: "iphone.gen3").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.graphite)
+                    Image(systemName: "iphone.gen3").font(.system(size: 20, weight: .semibold)).foregroundStyle(Brand.jade)
                 }
                 .frame(width: 46, height: 46)
                 VStack(alignment: .leading, spacing: 3) {
@@ -107,10 +104,10 @@ private struct DeviceCard: View {
                 Spacer()
                 Text("Open")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Brand.onJade)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
-                    .background(Brand.gradient, in: Capsule())
+                    .background(Brand.jade, in: Capsule())
             }
             .padding(14)
             .contentShape(Rectangle())
@@ -129,10 +126,10 @@ private struct Searching: View {
             TimelineView(.animation) { t in
                 let p = (sin(t.date.timeIntervalSinceReferenceDate * 2.2) + 1) / 2 // 0…1, about 3 s a cycle
                 ZStack {
-                    Circle().fill(Brand.gradient).frame(width: 96, height: 96)
-                        .scaleEffect(0.9 + 0.22 * p).opacity(0.28 - 0.2 * p)
-                    Circle().fill(Brand.gradient).frame(width: 60, height: 60)
-                    Image(systemName: "iphone.gen3").font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
+                    Circle().fill(Brand.jade).frame(width: 96, height: 96)
+                        .scaleEffect(0.9 + 0.22 * p).opacity(0.24 - 0.18 * p)
+                    Circle().fill(Brand.graphite).frame(width: 60, height: 60)
+                    Image(systemName: "iphone.gen3").font(.system(size: 26, weight: .semibold)).foregroundStyle(Brand.jade)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 100)
@@ -155,8 +152,8 @@ private struct Tip: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("\(n)").font(.caption.weight(.bold)).foregroundStyle(.white)
-                .frame(width: 20, height: 20).background(Brand.gradient, in: Circle())
+            Text("\(n)").font(.caption.weight(.bold)).foregroundStyle(Brand.onJade)
+                .frame(width: 20, height: 20).background(Brand.jade, in: Circle())
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
         }
     }
