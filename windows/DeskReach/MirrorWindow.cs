@@ -42,16 +42,19 @@ sealed class MirrorWindow : Window
         ExtendsContentIntoTitleBar = false;
         if (AppWindow.Presenter is OverlappedPresenter p) { p.IsMaximizable = false; p.SetBorderAndTitleBar(true, false); }
 
-        // Like the Mac app: the chrome stays hidden, and appears over the phone's edges when the pointer is at the top or left.
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent); // the window's Mica shows through
-        title = new Grid { Height = TitleH, VerticalAlignment = VerticalAlignment.Top, Background = clear,
-            ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
+        // Like the Mac app: the bar and rail live in a frame window behind the phone, which grows out around it on hover.
+        // A separate window, so the phone's own window never moves or relays out while the frame animates.
+        frame = new Window();
+        Ui.Setup(frame, d.Name, 340, 340 * videoH / videoW);
+        frame.ExtendsContentIntoTitleBar = false;
+        if (frame.AppWindow.Presenter is OverlappedPresenter fp) { fp.IsMaximizable = false; fp.IsResizable = false; fp.SetBorderAndTitleBar(true, false); }
+        title = new Grid { Height = TitleH, VerticalAlignment = VerticalAlignment.Top, ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
         var name = Ui.Text(d.Name, 12, opacity: 0.85);
         name.VerticalAlignment = VerticalAlignment.Center;
         name.Margin = new Thickness(16, 0, 0, 0);
         title.Children.Add(name);
         windowButtons = new StackPanel { Orientation = Orientation.Horizontal };
-        windowButtons.Children.Add(CaptionButton("\uE921", "Minimize", () => (AppWindow.Presenter as OverlappedPresenter)?.Minimize(), false));
+        windowButtons.Children.Add(CaptionButton("\uE921", "Minimize", () => (frame.AppWindow.Presenter as OverlappedPresenter)?.Minimize(), false));
         windowButtons.Children.Add(CaptionButton("\uE8BB", "Close", Close, true));
         Grid.SetColumn(windowButtons, 1);
         title.Children.Add(windowButtons);
@@ -65,9 +68,16 @@ sealed class MirrorWindow : Window
         nav.Children.Add(RailButton("\uE70D", "Notifications & Quick Settings (Ctrl+4)", () => Key(Wire.Key.Notifications)));
         var power = RailButton("\uE7E8", "Turn the phone's screen off or on (Ctrl+B)", TogglePhoneScreen);
         power.VerticalAlignment = VerticalAlignment.Bottom;
-        rail = new Grid { Padding = new Thickness(0, 2, 0, 8), Background = clear };
+        var rail = new Grid { Width = Rail, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, TitleH + 2, 0, 8) };
         rail.Children.Add(nav);
         rail.Children.Add(power);
+        // Pinned to the frame's top and left: the edges that grow, so the bar and rail ride them without relayout.
+        frameRoot = new Grid { Opacity = 0 };
+        frameRoot.Children.Add(rail);
+        frameRoot.Children.Add(title);
+        frame.Content = frameRoot;
+        title.SizeChanged += (_, _) => DragRegion();
+        frameRoot.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, _) => ShowChrome(true)), true);
 
         var screen = new MediaPlayerElement { Stretch = Stretch.Uniform, AreTransportControlsEnabled = false, IsHitTestVisible = false };
         screen.SetMediaPlayer(player);
@@ -84,20 +94,10 @@ sealed class MirrorWindow : Window
         body.Children.Add(overlay);
         body.Children.Add(touch);
 
-        // The phone fills the bottom-right cell; the bar's row and the rail's column are 0 until the pointer reaches an edge.
-        titleRow = new RowDefinition { Height = new GridLength(0) };
-        railCol = new ColumnDefinition { Width = new GridLength(0) };
-        var root = new Grid { RowDefinitions = { titleRow, new() }, ColumnDefinitions = { railCol, new() } };
+        var root = new Grid();
         body.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
-        Grid.SetColumnSpan(title, 2);
-        root.Children.Add(title);
-        Grid.SetRow(rail, 1);
-        root.Children.Add(rail);
-        Grid.SetRow(body, 1);
-        Grid.SetColumn(body, 1);
         root.Children.Add(body);
         Content = root;
-        foreach (var e in new FrameworkElement[] { title, rail }) { e.Opacity = 0; e.IsHitTestVisible = false; }
         root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => Hover(e.GetCurrentPoint(root).Position)), true);
         // PointerExited also arrives (bubbled) when the pointer moves between the chrome's buttons, and over the bar's drag
         // area Windows sends no pointer events at all: so whether the pointer has left is judged from the real cursor.
@@ -106,8 +106,6 @@ sealed class MirrorWindow : Window
         watch!.Interval = TimeSpan.FromMilliseconds(150);
         watch.Tick += (_, _) => { if (chromeShown && !down && !CursorInWindow()) ShowChrome(false); };
         watch.Start();
-        title.SizeChanged += (_, _) => DragRegion();
-
 
         touch.PointerPressed += Pressed;
         touch.PointerMoved += Moved;
@@ -117,7 +115,15 @@ sealed class MirrorWindow : Window
         touch.CharacterReceived += Typed;
         root.KeyDown += KeyDowned;
         Activated += (_, _) => touch.Focus(FocusState.Programmatic);
-        Closed += (_, _) => Stop();
+        Closed += (_, _) => { Stop(); frame.Close(); };
+        frame.Closed += (_, _) => { if (!closed) Close(); };
+        // The phone window is owned by the frame: always just above it, minimized and restored with it, one taskbar button.
+        var phoneHwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        SetWindowLongPtr(phoneHwnd, -8 /* GWLP_HWNDPARENT */, WinRT.Interop.WindowNative.GetWindowHandle(frame));
+        AppWindow.Changed += (_, a) => { if (a.DidPositionChange || a.DidSizeChange) FollowPhone(); };
+        frame.AppWindow.Changed += (_, a) => { if (a.DidPositionChange) FollowFrame(); };
+        FollowPhone();
+        frame.AppWindow.Show(false);
         // Resizing keeps the phone's proportions, from every edge and corner.
         KeepShape.Attach(WinRT.Interop.WindowNative.GetWindowHandle(this), () => videoW / videoH,
             () => (touch.ActualWidth * Ui.Scale(this), touch.ActualHeight * Ui.Scale(this)),
@@ -126,93 +132,108 @@ sealed class MirrorWindow : Window
         Connect(d);
     }
 
-    Grid title = null!, rail = null!;
+    readonly Window frame;
+    Grid frameRoot = null!, title = null!;
     StackPanel windowButtons = null!;
     bool chromeShown;
-
-    RowDefinition titleRow = null!;
-    ColumnDefinition railCol = null!;
-    double grow; // 0 just the phone … 1 bar and rail fully out
-    int growDx, growDy;
-    Windows.Graphics.RectInt32 baseRect; // the phone-only window
-    bool animating;
+    double grow; // 0 frame hidden behind the phone … 1 bar and rail fully out
+    bool animating, syncing;
     long lastTick;
-    (int x, int y) shift; // how far the grown window was nudged to stay on screen
+    (int x, int y) shift, phoneBase; // near the screen's top/left edge the phone moves aside this much; where it was
     Microsoft.UI.Dispatching.DispatcherQueueTimer? watch;
-    bool grown; // the window currently includes the bar's row and the rail's column
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out Windows.Graphics.PointInt32 p);
+
+    (int dx, int dy) Grown => ((int)Math.Round(Rail * Ui.Scale(this)), (int)Math.Round(TitleH * Ui.Scale(this)));
 
     /// The chrome appears when the pointer reaches the phone's top or left edge, and goes when it moves onto the phone
-    /// or off the window. Never mid-swipe: a drag on the phone is a swipe, not a reach for the buttons.
+    /// or off both windows. Never mid-swipe: a drag on the phone is a swipe, not a reach for the buttons.
     void Hover(Windows.Foundation.Point p)
     {
         if (down) return;
-        double top = chromeShown ? TitleH : 0, left = chromeShown ? Rail : 0; // where the phone starts once settled (layout lags a move)
-        if (p.Y < top + 10 || p.X < left + 10) ShowChrome(true);
-        else if (p.Y > top + 28 && p.X > left + 28) ShowChrome(false);
+        if (p.Y < 10 || p.X < 10) ShowChrome(true);
+        else if (p.Y > 28 && p.X > 28) ShowChrome(false);
     }
 
-    /// Like the Mac: the window grows outward around the phone (up for the bar, left for the rail) so the phone stays
-    /// exactly where it is and nothing covers it, and the chrome fades in; hiding fades it, then shrinks back.
     void ShowChrome(bool show)
     {
         if (show == chromeShown) return;
         chromeShown = show;
-        title.IsHitTestVisible = rail.IsHitTestVisible = show;
+        frameRoot.IsHitTestVisible = show;
         DragRegion();
-        var k = Ui.Scale(this);
-        int dx = (int)Math.Round(Rail * k), dy = (int)Math.Round(TitleH * k);
-        // Where the phone-only window is: the current window when fully in or out (the user may have moved or resized it).
-        if (grow == 0)
+        if (show && grow == 0)
         {
-            baseRect = new Windows.Graphics.RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
-            // Against the screen's left or top edge there's no room outside: shift just enough to keep the bar and rail
-            // on screen; the phone goes back where it was as they hide.
+            // Against the screen's left or top edge there's no room outside: move the phone aside just enough.
+            var (dx, dy) = Grown;
             var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-            shift = (Math.Max(0, work.X - (baseRect.X - dx)), Math.Max(0, work.Y - (baseRect.Y - dy)));
+            phoneBase = (AppWindow.Position.X, AppWindow.Position.Y);
+            shift = (Math.Max(0, work.X - (phoneBase.x - dx)), Math.Max(0, work.Y - (phoneBase.y - dy)));
         }
-        else if (grow == 1)
-            baseRect = new Windows.Graphics.RectInt32(AppWindow.Position.X + dx - shift.x, AppWindow.Position.Y + dy - shift.y, AppWindow.Size.Width - dx, AppWindow.Size.Height - dy);
-        growDx = dx; growDy = dy;
         if (!animating) { animating = true; lastTick = Stopwatch.GetTimestamp(); Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += Animate; }
     }
 
-    /// One frame of the chrome growing in or shrinking out: the window grows outward from the phone (which stays put)
-    /// as the bar and rail fade in. 320 ms in, 280 ms out, eased at both ends; reverses smoothly mid-way.
+    /// One frame: the frame window grows out from behind the phone (up for the bar, left for the rail) as they fade in.
+    /// 320 ms in, 280 ms out, eased at both ends; reverses smoothly mid-way. The phone's window doesn't move.
     void Animate(object? _, object __)
     {
         long now = Stopwatch.GetTimestamp();
         double dt = (now - lastTick) / (double)Stopwatch.Frequency;
         lastTick = now;
         grow = chromeShown ? Math.Min(1, grow + dt / 0.320) : Math.Max(0, grow - dt / 0.280);
-        double e = 0.5 - 0.5 * Math.Cos(Math.PI * grow); // ease in and out: soft start and soft landing, both ways
-        var k = Ui.Scale(this);
-        int ox = (int)Math.Round(growDx * e), oy = (int)Math.Round(growDy * e);
-        int sx = (int)Math.Round(shift.x * e), sy = (int)Math.Round(shift.y * e);
-        railCol.Width = new GridLength(ox / k);
-        titleRow.Height = new GridLength(oy / k);
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(baseRect.X - ox + sx, baseRect.Y - oy + sy, baseRect.Width + ox, baseRect.Height + oy));
-        title.Opacity = rail.Opacity = e;
-        grown = grow > 0;
+        double e = 0.5 - 0.5 * Math.Cos(Math.PI * grow);
+        if (shift != (0, 0))
+        {
+            syncing = true;
+            AppWindow.Move(new Windows.Graphics.PointInt32(phoneBase.x + (int)Math.Round(shift.x * e), phoneBase.y + (int)Math.Round(shift.y * e)));
+            syncing = false;
+        }
+        PlaceFrame(e);
+        frameRoot.Opacity = e;
         if (grow is 0 or 1) { animating = false; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Animate; }
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetCursorPos(out Windows.Graphics.PointInt32 p);
+    /// The frame: the phone's window, grown by the bar's height and the rail's width times e.
+    void PlaceFrame(double e)
+    {
+        var (dx, dy) = Grown;
+        int ox = (int)Math.Round(dx * e), oy = (int)Math.Round(dy * e);
+        var (pos, size) = (AppWindow.Position, AppWindow.Size);
+        syncing = true;
+        frame.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(pos.X - ox, pos.Y - oy, size.Width + ox, size.Height + oy));
+        syncing = false;
+    }
+
+    /// The phone was resized or moved (not by the animation): the frame follows.
+    void FollowPhone() { if (!syncing && !animating) PlaceFrame(grow); }
+
+    /// The frame was dragged by its bar: the phone comes along, and stays where it's put when the bar hides.
+    void FollowFrame()
+    {
+        if (syncing || animating || grow < 1) return;
+        var (dx, dy) = Grown;
+        syncing = true;
+        AppWindow.Move(new Windows.Graphics.PointInt32(frame.AppWindow.Position.X + dx, frame.AppWindow.Position.Y + dy));
+        syncing = false;
+        shift = (0, 0);
+    }
 
     bool CursorInWindow()
     {
         if (!GetCursorPos(out var c)) return true;
-        var (pos, size) = (AppWindow.Position, AppWindow.Size);
+        var w = grow > 0 ? frame.AppWindow : AppWindow; // the frame, when out, surrounds the phone
+        var (pos, size) = (w.Position, w.Size);
         return c.X >= pos.X && c.Y >= pos.Y && c.X < pos.X + size.Width && c.Y < pos.Y + size.Height;
     }
 
-    /// While the bar shows, it drags the window (except its buttons); hidden, nothing catches the phone's touches.
+    /// The bar drags the frame (and the phone with it), except over its buttons.
     void DragRegion()
     {
-        var src = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
-        if (!chromeShown || title.XamlRoot == null) { src.ClearRegionRects(NonClientRegionKind.Caption); return; }
+        if (title.XamlRoot == null) return;
         var k = title.XamlRoot.RasterizationScale;
         var w = title.ActualWidth - windowButtons.ActualWidth;
-        src.SetRegionRects(NonClientRegionKind.Caption, [new Windows.Graphics.RectInt32(0, 0, (int)(Math.Max(w, 0) * k), (int)(TitleH * k))]);
+        InputNonClientPointerSource.GetForWindowId(frame.AppWindow.Id).SetRegionRects(NonClientRegionKind.Caption,
+            [new Windows.Graphics.RectInt32(0, 0, (int)(Math.Max(w, 0) * k), (int)(TitleH * k))]);
     }
 
     /// Minimize and close, drawn like Windows' own caption buttons (close turns red).
@@ -241,7 +262,7 @@ sealed class MirrorWindow : Window
         ToolTipService.SetToolTip(b, tip);
         ToolTipService.SetPlacement(b, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Right);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
-        b.Click += (_, _) => { a(); touch.Focus(FocusState.Programmatic); };
+        b.Click += (_, _) => { a(); Activate(); touch.Focus(FocusState.Programmatic); };
         return b;
     }
 
@@ -392,11 +413,11 @@ sealed class MirrorWindow : Window
     void Zoom(double f) => Size((touch.ActualHeight > 0 ? touch.ActualHeight : 600) * f / videoH);
 
     /// Never narrower than the bar needs: the rail, the phone's name, minimize and close.
-    static double MinWidth() => 180; // with the rail beside it, room for the name, minimize and close
+    static double MinWidth() => 180; // with the rail beside it, room for the bar's name, minimize and close
 
     void Size(double k)
     {
-        if (chromeShown || grow > 0) { chromeShown = false; grow = 0; if (animating) { animating = false; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Animate; } title.Opacity = rail.Opacity = 0; title.IsHitTestVisible = rail.IsHitTestVisible = false; titleRow.Height = new GridLength(0); railCol.Width = new GridLength(0); grown = false; DragRegion(); }
+        if (chromeShown || grow > 0) { chromeShown = false; grow = 0; shift = (0, 0); if (animating) { animating = false; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= Animate; } frameRoot.Opacity = 0; frameRoot.IsHitTestVisible = false; }
         var (aw, ah) = Ui.WorkArea(this);
         k = Math.Min(Math.Max(k, MinWidth() / videoW), ah / videoH);
         Ui.Resize(this, videoW * k, videoH * k);
