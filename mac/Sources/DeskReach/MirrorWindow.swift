@@ -125,6 +125,9 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
         video.send = { [weak self] d in self?.conn?.send(d) }
         video.onTogglePhoneScreen = { [weak self] in self?.togglePhoneScreen() }
+        video.onZoom = { [weak self] step in self?.zoom(step) }
+        video.onPhoneSize = { [weak self] in self?.showPhoneSize() }
+        video.onActualSize = { [weak self] in self.map { $0.place($0.defaultFrame()) } }
         video.onVideoSize = { [weak self] s in self?.fit(s) }
         video.onFirstFrame = { [weak self] in self?.status.isHidden = true; self?.showingVideo = true }
         fit(video.videoSize)
@@ -304,6 +307,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         DispatchQueue.global().async {
             DeviceFinder.ensureInstalled(serial)
             DeviceFinder.stopServer(serial)
+            let mm = DeviceFinder.screenWidthMM(serial)
+            DispatchQueue.main.async { self.phoneWidthMM = mm ?? self.phoneWidthMM }
             // Over Wi-Fi, video goes straight from the phone to this Mac: adb's tunnel delivers it in bursts.
             let ip = wireless ? DeviceFinder.wifiIP(serial) : nil
             DispatchQueue.main.async {
@@ -449,6 +454,53 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         default: x = start.minX                            // left side stays
         }
         return NSRect(x: x, y: start.maxY - n.height, width: n.width, height: n.height)
+    }
+
+    /// View ▸ Zoom In / Zoom Out (⌘+ / ⌘−): about 10% bigger or smaller per step, keeping the phone's shape,
+    /// growing around the window's centre, no taller than the screen, no smaller than the minimum size.
+    func zoom(_ step: Int) {
+        let w = (window.frame.width - 2 * Self.edge) * (step > 0 ? 1.1 : 1 / 1.1)
+        place(frame(screenWidth: w))
+    }
+
+    private var phoneWidthMM: CGFloat? // the phone's real screen width, asked once per connection
+
+    /// The window's frame for a phone screen `w` points wide, centred where the window is, kept on screen.
+    private func frame(screenWidth w: CGFloat) -> NSRect {
+        let s = video.videoSize, f = window.frame
+        let n = NSSize(width: w + 2 * Self.edge, height: w * s.height / s.width + Self.bar + Self.edge)
+        return NSRect(x: f.midX - n.width / 2, y: f.midY - n.height / 2, width: n.width, height: n.height)
+    }
+
+    /// Animates to `r`, kept within the screen, no smaller than the minimum and no taller than the screen.
+    private func place(_ r: NSRect) {
+        guard let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var r = r
+        if r.width < window.minSize.width || r.height > visible.height {
+            let s = video.videoSize
+            let w = r.width < window.minSize.width ? window.minSize.width - 2 * Self.edge
+                : (visible.height - Self.bar - Self.edge) * s.width / s.height
+            r = frame(screenWidth: w)
+        }
+        r.origin.x = min(max(r.minX, visible.minX), visible.maxX - r.width)
+        r.origin.y = min(max(r.minY, visible.minY), visible.maxY - r.height)
+        window.setFrame(r, display: true, animate: true)
+    }
+
+    /// View ▸ Actual Size: the size the window opens at (85% of the screen's height).
+    func defaultFrame() -> NSRect {
+        let h = ((window.screen ?? NSScreen.main)?.visibleFrame.height ?? 900) * 0.85
+        let s = video.videoSize
+        return frame(screenWidth: (h - Self.bar - Self.edge) * s.width / s.height)
+    }
+
+    /// View ▸ Phone Size: the phone screen at its real physical size on this display.
+    func showPhoneSize() {
+        guard let mm = phoneWidthMM, let screen = window.screen ?? NSScreen.main,
+              let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return NSSound.beep() }
+        let displayMM = CGDisplayScreenSize(id).width
+        guard displayMM > 0 else { return NSSound.beep() }
+        place(frame(screenWidth: mm * screen.frame.width / displayMM))
     }
 
     private var liveStart: (frame: NSRect, mouse: NSPoint)?

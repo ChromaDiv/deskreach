@@ -156,6 +156,13 @@ final class VideoView: NSView {
     @objc func lockPhone(_ s: Any?) { send?(Out.key(.lock)) }
     @objc func showApps(_ s: Any?) { send?(Out.key(.apps)) }
     var onTogglePhoneScreen: (() -> Void)?
+    var onZoom: ((Int) -> Void)? // +1 bigger, -1 smaller
+    @objc func zoomIn(_ s: Any?) { onZoom?(1) }
+    @objc func zoomOut(_ s: Any?) { onZoom?(-1) }
+    var onPhoneSize: (() -> Void)?
+    var onActualSize: (() -> Void)?
+    @objc func phoneSize(_ s: Any?) { onPhoneSize?() }
+    @objc func actualSize(_ s: Any?) { onActualSize?() }
     @objc func togglePhoneScreen(_ s: Any?) { onTogglePhoneScreen?() }
     @objc func paste(_ s: Any?) {
         if let t = NSPasteboard.general.string(forType: .string), !t.isEmpty { send?(Out.text(t)) }

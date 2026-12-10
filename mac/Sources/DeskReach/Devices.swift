@@ -140,6 +140,15 @@ final class DeviceFinder: ObservableObject {
         return out.components(separatedBy: "inet ").dropFirst().first?.split(separator: "/").first.map(String.init)
     }
 
+    /// The width of the phone's screen in millimetres (pixels ÷ real dpi), for View ▸ Phone Size.
+    static func screenWidthMM(_ serial: String) -> CGFloat? {
+        guard let adb, let out = run(adb, ["-s", serial, "shell", "dumpsys", "display"]),
+              let size = out.firstMatch(of: #/Built-in Screen": uniqueId="[^"]*", (\d+) x \d+/#),
+              let dpi = out.firstMatch(of: #/density \d+, ([\d.]+) x [\d.]+ dpi/#),
+              let px = Double(size.1), let x = Double(dpi.1), x > 0 else { return nil }
+        return CGFloat(px / x * 25.4)
+    }
+
     /// `adb pair` with a pairing address found over mDNS and the code from our QR.
     static func pair(_ address: String, _ code: String) -> Bool {
         guard let adb else { return false }

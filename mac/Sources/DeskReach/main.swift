@@ -165,9 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func menu() -> NSMenu {
-        func item(_ t: String, _ a: Selector?, _ k: String, _ m: NSEvent.ModifierFlags = .command) -> NSMenuItem {
+        func item(_ t: String, _ a: Selector?, _ k: String, _ m: NSEvent.ModifierFlags = .command, icon: String? = nil) -> NSMenuItem {
             let i = NSMenuItem(title: t, action: a, keyEquivalent: k)
             i.keyEquivalentModifierMask = m
+            if let icon { i.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
             return i
         }
         func sub(_ t: String, _ items: [NSMenuItem]) -> NSMenuItem {
@@ -183,14 +184,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item("Quit DeskReach", #selector(NSApplication.terminate(_:)), "q"),
         ]))
         main.addItem(sub("Edit", [item("Paste to Phone", #selector(VideoView.paste(_:)), "v")]))
+        // Laid out like iPhone Mirroring's View menu: the phone's places first, then sizes.
+        // ⌘= works as Zoom In too (no Shift needed), as in Safari and other Mac apps.
+        let zoomInEqual = item("Zoom In", #selector(VideoView.zoomIn(_:)), "=")
+        zoomInEqual.isHidden = true
+        zoomInEqual.allowsKeyEquivalentWhenHidden = true
+        main.addItem(sub("View", [
+            item("Home Screen", #selector(VideoView.goHome(_:)), "1", icon: "circle"),
+            item("Recent Apps", #selector(VideoView.showRecents(_:)), "2", icon: "square.on.square"),
+            item("App Drawer", #selector(VideoView.showApps(_:)), "3", icon: "square.grid.3x3.fill"),
+            item("Notifications & Quick Settings", #selector(VideoView.showNotifications(_:)), "4", icon: "switch.2"),
+            .separator(),
+            item("Phone Size", #selector(VideoView.phoneSize(_:)), "9"),
+            .separator(),
+            item("Actual Size", #selector(VideoView.actualSize(_:)), "0"),
+            item("Zoom In", #selector(VideoView.zoomIn(_:)), "+"),
+            zoomInEqual,
+            item("Zoom Out", #selector(VideoView.zoomOut(_:)), "-"),
+        ]))
         main.addItem(sub("Phone", [
-            item("Home", #selector(VideoView.goHome(_:)), "1"),
-            item("Back", #selector(VideoView.goBack(_:)), "2"),
-            item("Recent Apps", #selector(VideoView.showRecents(_:)), "3"),
-            item("Open or Close Notifications", #selector(VideoView.showNotifications(_:)), "4"),
-            item("App Drawer", #selector(VideoView.showApps(_:)), "5"),
-            item("Lock Phone", #selector(VideoView.lockPhone(_:)), "l"),
-            item("Turn Phone Screen Off or On", #selector(VideoView.togglePhoneScreen(_:)), "0"),
+            item("Back", #selector(VideoView.goBack(_:)), "[", icon: "arrowtriangle.backward"),
+            item("Lock Phone", #selector(VideoView.lockPhone(_:)), "l", icon: "lock"),
+            item("Turn Phone Screen Off or On", #selector(VideoView.togglePhoneScreen(_:)), "b", icon: "iphone.slash"),
             .separator(),
             item("Devices", #selector(AppDelegate.showDevices(_:)), "d"),
         ]))
