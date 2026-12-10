@@ -16,7 +16,7 @@
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
     <radialGradient id="jadeBounce" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#17C98B" stop-opacity="0.16"/><stop offset="1" stop-color="#17C98B" stop-opacity="0"/>
+      <stop offset="0" stop-color="#17C98B" stop-opacity="0.12"/><stop offset="1" stop-color="#17C98B" stop-opacity="0"/>
     </radialGradient>
     <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter>
     <filter id="smooth" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="2.2"/></filter>

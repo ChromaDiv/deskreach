@@ -2,6 +2,7 @@ import AppKit
 import QuartzCore
 import Network
 import Combine
+import SwiftUI
 
 /// A phone-shaped window in the style of iPhone Mirroring: the phone screen with rounded corners inside a
 /// frosted frame, with a top bar (window buttons left, Android buttons right). Frame and bar fade away when
@@ -17,6 +18,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     private var session = 0 // bumped on every (re)connect, so callbacks from an older connection are ignored
     let window: NSWindow
     private let video = VideoView()
+    private let connectingModel = ConnectingModel()
+    private lazy var connecting = NSHostingView(rootView: ConnectingView(model: connectingModel))
     private let frame = NSVisualEffectView() // the glass: a blur of what is behind the window
     private let tint = NSView()               // darkens the glass and draws its rim
     private let frameShape = CAShapeLayer() // the tint and rim
@@ -86,6 +89,11 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         content.addSubview(tint)
         video.layer?.masksToBounds = true
         content.addSubview(video)
+        // Until the first frame: the connecting screen, over the phone's screen area.
+        connectingModel.title = device.name
+        connecting.wantsLayer = true
+        connecting.layer?.masksToBounds = true
+        content.addSubview(connecting, positioned: .above, relativeTo: video)
 
         buttons.spacing = 8 // iPhone Mirroring spaces its bar buttons widely
         let screen = BarButton(symbol: "iphone", label: "Turn phone screen off", target: self, action: #selector(togglePhoneScreen))
@@ -129,7 +137,17 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         video.onPhoneSize = { [weak self] in self?.showPhoneSize() }
         video.onActualSize = { [weak self] in self.map { $0.place($0.defaultFrame()) } }
         video.onVideoSize = { [weak self] s in self?.fit(s) }
-        video.onFirstFrame = { [weak self] in self?.status.isHidden = true; self?.showingVideo = true }
+        video.onFirstFrame = { [weak self] in
+            guard let self else { return }
+            self.status.isHidden = true
+            self.showingVideo = true
+            // The phone's screen fades in through the connecting screen.
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.45
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                self.connecting.animator().alphaValue = 0
+            }, completionHandler: { self.connecting.isHidden = true })
+        }
         fit(video.videoSize)
         window.center()
         // React to the pointer the moment it moves, over this app or any other.
@@ -141,6 +159,8 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
 
     /// Places the frame, screen and buttons for the current window size.
     private func layout() {
+        connecting.frame = video.frame
+        connecting.layer?.cornerRadius = video.frame.width * 0.13
         let b = window.contentView!.bounds, e = Self.edge
         frame.frame = b
         tint.frame = b
@@ -406,8 +426,16 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
     }
 
     private func say(_ s: String) {
+        // Before the first frame, "Connecting…" belongs to the connecting screen; other messages show as text.
+        if !showingVideo && s.hasPrefix("Connecting to") {
+            connectingModel.caption = "Connecting to"
+            connectingModel.title = device.name
+            status.isHidden = true
+            return
+        }
         status.stringValue = s
         status.isHidden = false
+        if !showingVideo { connectingModel.caption = ""; connectingModel.title = "" } // the message takes over
     }
 
     /// Sizes the window to the phone's shape, at most 85% of the screen's height, keeping the top edge in place.

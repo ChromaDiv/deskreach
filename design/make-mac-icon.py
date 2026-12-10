@@ -18,8 +18,8 @@ def rr(x, y, w, h, r):
 def icon(dark):
     # Palette per appearance. Glass body, its bevel, the glyph's materials.
     if dark:
-        body = ("#454A53", "#1C1E23", "#0E0F12")       # top, middle, bottom
-        glow, glow_a = "#FFFFFF", 0.10
+        body = ("#2C2E33", "#161719", "#0A0A0B")       # top, middle, bottom: near-black, like macOS dark icons
+        glow, glow_a = "#FFFFFF", 0.05
         bevel = [(0, "#FFFFFF", 0.55), (0.35, "#FFFFFF", 0.10), (0.7, "#FFFFFF", 0.04), (1, "#FFFFFF", 0.22)]
         spec_a, bounce_a, edge = 0.20, 0.10, ("#000000", 0.55)
         frame = ("#E8EBF0", "#9AA1AC")                 # aluminium display and phone
@@ -58,7 +58,7 @@ def icon(dark):
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="{bounce_a}"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </linearGradient>
     <radialGradient id="jadeBounce" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#17C98B" stop-opacity="{0.22 if dark else 0.16}"/><stop offset="1" stop-color="#17C98B" stop-opacity="0"/>
+      <stop offset="0" stop-color="#17C98B" stop-opacity="{0.07 if dark else 0.12}"/><stop offset="1" stop-color="#17C98B" stop-opacity="0"/>
     </radialGradient>
     <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter>
     <filter id="smooth" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="2.2"/></filter>
