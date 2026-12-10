@@ -142,6 +142,7 @@ sealed class MirrorWindow : Window
     bool chromeShown;
     double grow; // 0 frame hidden behind the phone … 1 bar and rail fully out
     bool animating, syncing;
+    Windows.Graphics.PointInt32 framePlaced; // where Windows actually put the frame last time we placed it
     long lastTick;
     (int x, int y) shift, phoneBase; // near the screen's top/left edge the phone moves aside this much; where it was
     Microsoft.UI.Dispatching.DispatcherQueueTimer? watch;
@@ -205,19 +206,25 @@ sealed class MirrorWindow : Window
         var (pos, size) = (AppWindow.Position, AppWindow.Size);
         syncing = true;
         frame.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(pos.X - ox, pos.Y - oy, size.Width + ox, size.Height + oy));
+        framePlaced = frame.AppWindow.Position;
         syncing = false;
     }
 
     /// The phone was resized or moved (not by the animation): the frame follows.
     void FollowPhone() { if (!syncing && !animating) PlaceFrame(grow); }
 
-    /// The frame was dragged by its bar: the phone comes along, and stays where it's put when the bar hides.
+    /// The frame was dragged by its bar: the phone comes along by the same amount, and stays where it's put.
+    /// (Compared with where Windows actually put the frame last time: it adjusts our requests slightly, and reports our
+    /// own moves a moment later, so a formula would mistake those for drags and chase its tail.)
     void FollowFrame()
     {
         if (syncing || animating || grow < 1) return;
-        var (dx, dy) = Grown;
+        var f = frame.AppWindow.Position;
+        int mx = f.X - framePlaced.X, my = f.Y - framePlaced.Y;
+        if (mx == 0 && my == 0) return;
+        framePlaced = f;
         syncing = true;
-        AppWindow.Move(new Windows.Graphics.PointInt32(frame.AppWindow.Position.X + dx, frame.AppWindow.Position.Y + dy));
+        AppWindow.Move(new Windows.Graphics.PointInt32(AppWindow.Position.X + mx, AppWindow.Position.Y + my));
         syncing = false;
         shift = (0, 0);
     }
@@ -273,17 +280,26 @@ sealed class MirrorWindow : Window
                 new GradientStop { Color = Windows.UI.Color.FromArgb(255, 0x0B, 0x26, 0x20), Offset = 1 },    // near-black jade
             },
         };
-        // Above it, three parallel stripes step up into the graphite, each thinner and fainter: (gap below, thickness, opacity).
-        (double gap, double thick, byte alpha)[] bands = [(5, 7, 210), (5, 4.5, 140), (5, 2.5, 80)];
-        var stripes = bands.Select(b => new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(b.alpha, 0x1B, 0x7A, 0x5E)) }).ToArray();
+        // Layered sheets: a lighter, translucent jade sheet peeks out above the main panel, which casts a soft shadow on it.
+        const double Peek = 12;
+        var sheet = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(150, 0x2E, 0x9C, 0x7A)) };
+        var shade = new Microsoft.UI.Xaml.Shapes.Polygon
+        {
+            Fill = new LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 1), EndPoint = new Windows.Foundation.Point(0, 0),
+                GradientStops = { new GradientStop { Color = Windows.UI.Color.FromArgb(140, 0x06, 0x14, 0x10), Offset = 0 }, new GradientStop { Color = Windows.UI.Color.FromArgb(0, 0x06, 0x14, 0x10), Offset = 1 } },
+            },
+        };
         var panel = new Microsoft.UI.Xaml.Shapes.Polygon { Fill = fill };
         var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         name.Children.Add(new TextBlock { Text = "DeskReach", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), CharacterSpacing = 20 });
         name.Children.Add(new TextBlock { Text = "by ChromaDiv", FontSize = 10.5, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA9, 0xE6, 0xCF)), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1.5) });
         name.RenderTransform = new RotateTransform { Angle = -90 }; // reads bottom to top
         var canvas = new Canvas();
+        canvas.Children.Add(sheet);
+        canvas.Children.Add(shade);
         canvas.Children.Add(panel);
-        foreach (var st in stripes) canvas.Children.Add(st);
         canvas.Children.Add(name);
         var g = new Grid { IsHitTestVisible = false };
         g.Children.Add(canvas);
@@ -292,17 +308,14 @@ sealed class MirrorWindow : Window
             double w = g.ActualWidth, h = g.ActualHeight;
             if (w <= 0 || h <= 0) return;
             double top = TitleH + 2 + above.ActualHeight + 18; // below the last button
+            Windows.Foundation.Point[] Band(double y0, double y1) => [new(0, top + Cut - y1), new(w, top - y1), new(w, top - y0), new(0, top + Cut - y0)];
+            sheet.Points = [.. Band(0, Peek)];
+            shade.Points = [.. Band(0, 5)]; // just above the panel's edge, darkest where it meets it
             panel.Points = [new(0, top + Cut), new(w, top), new(w, h), new(0, h)];
-            double y = 0; // how far above the join, measured straight up
-            for (int i = 0; i < bands.Length; i++)
-            {
-                double y0 = y + bands[i].gap, y1 = y0 + bands[i].thick;
-                stripes[i].Points = [new(0, top + Cut - y0), new(w, top - y0), new(w, top - y1), new(0, top + Cut - y1)];
-                y = y1;
-            }
             // The panel's gradient runs straight down from the join (a shape's gradient is placed from its own top-left).
             fill.StartPoint = new Windows.Foundation.Point(0, 0);
             fill.EndPoint = new Windows.Foundation.Point(0, h - top);
+            // (The panel's top-left is the curve's top: y = top.)
             name.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             var (len, thick) = (name.DesiredSize.Width, name.DesiredSize.Height);
             double bottom = h - 60; // above the power button
