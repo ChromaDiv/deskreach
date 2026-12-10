@@ -76,7 +76,8 @@ sealed class MirrorWindow : Window
         rail.Children.Add(nav);
         rail.Children.Add(power);
         // Pinned to the frame's top and left: the edges that grow, so the bar and rail ride them without relayout.
-        frameRoot = new Grid { Opacity = 0 };
+        // Always dark, in light mode too: the frame belongs to the phone's dark screen, not to the desktop around it.
+        frameRoot = new Grid { Opacity = 0, RequestedTheme = ElementTheme.Dark };
         frameRoot.Children.Add(rail);
         frameRoot.Children.Add(title);
         frame.Content = frameRoot;
@@ -98,7 +99,7 @@ sealed class MirrorWindow : Window
         body.Children.Add(overlay);
         body.Children.Add(touch);
 
-        var root = new Grid();
+        var root = new Grid { RequestedTheme = ElementTheme.Dark };
         body.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
         root.Children.Add(body);
         Content = root;
