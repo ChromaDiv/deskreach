@@ -7,6 +7,11 @@ final class BarButton: NSButton {
     private let pill = CALayer()
     private var hovering = false { didSet { refresh() } }
     private var pressing = false { didSet { refresh() } }
+    private var widthConstraint: NSLayoutConstraint?
+    /// Narrower in small windows (see MirrorWindowController.layout); the hover pill narrows with it.
+    var width: CGFloat = BarButton.size.width {
+        didSet { widthConstraint?.constant = width; needsLayout = true }
+    }
 
     convenience init(symbol: String, label: String, target: AnyObject, action: Selector) {
         self.init(icon: NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
@@ -44,7 +49,8 @@ final class BarButton: NSButton {
         wantsLayer = true
         pill.cornerRadius = Self.size.height / 2
         layer?.insertSublayer(pill, at: 0)
-        widthAnchor.constraint(equalToConstant: Self.size.width).isActive = true
+        widthConstraint = widthAnchor.constraint(equalToConstant: Self.size.width)
+        widthConstraint?.isActive = true
         heightAnchor.constraint(equalToConstant: Self.size.height).isActive = true
         hovering = ProcessInfo.processInfo.environment["DR_SHOW_HOVER"] == "1" // debug: show every hover background
         refresh()
@@ -56,8 +62,8 @@ final class BarButton: NSButton {
         // button's hover background is the same shape.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        pill.frame = NSRect(x: (bounds.width - Self.size.width) / 2, y: (bounds.height - Self.size.height) / 2,
-                            width: Self.size.width, height: Self.size.height)
+        let w = min(width, Self.size.width)
+        pill.frame = NSRect(x: (bounds.width - w) / 2, y: (bounds.height - Self.size.height) / 2, width: w, height: Self.size.height)
         CATransaction.commit()
     }
 

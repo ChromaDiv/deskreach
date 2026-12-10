@@ -55,7 +55,7 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         window.isMovableByWindowBackground = true
         window.acceptsMouseMovedEvents = true // so the bar can react to the pointer over this window at once
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 220, height: 420)
+        window.minSize = NSSize(width: 270, height: 520) // narrowest width where the bar buttons still fit
         window.delegate = self
 
         let content = NSView()
@@ -162,6 +162,14 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
             // Centred 20 pt below the top, as on iPhone Mirroring's bar.
             button.setFrameOrigin(NSPoint(x: 18 + CGFloat(i) * 20, y: (button.superview?.bounds.height ?? 28) - 20 - button.frame.height / 2))
         }
+        // Small windows: tighten the gaps, then narrow the buttons, so they never run into the window
+        // buttons (which end at x = 72). minSize keeps the window wide enough for the tightest fit.
+        let count = CGFloat(buttons.arrangedSubviews.count), room = b.width - 80 - 12
+        let full = count * BarButton.size.width + (count - 1) * 8, tight = count * 28 + (count - 1) * 2
+        let t = max(0, min(1, (room - tight) / (full - tight)))
+        buttons.spacing = 2 + 6 * t
+        buttons.arrangedSubviews.forEach { ($0 as? BarButton)?.width = 28 + (BarButton.size.width - 28) * t }
+        buttons.layoutSubtreeIfNeeded()
         let size = buttons.fittingSize
         // Centred on the traffic lights, 20 pt below the top.
         buttons.frame = NSRect(x: b.width - size.width - 12, y: Self.bar - 20 - size.height / 2, width: size.width, height: size.height) // in barBox
