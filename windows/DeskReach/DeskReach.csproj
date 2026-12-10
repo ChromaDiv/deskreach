@@ -25,6 +25,7 @@
     <!-- The phone app (built in android/) and the icon ship next to DeskReach.exe. -->
     <Content Include="DeskReach.apk" Condition="Exists('DeskReach.apk')" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="DeskReach.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.6.0" />

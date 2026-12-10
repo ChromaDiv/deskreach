@@ -26,41 +26,38 @@ sealed class PairingWindow : Window
 
     PairingWindow()
     {
-        Ui.Setup(this, "Pair over Wi-Fi", 400, 650);
-        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter p) { p.IsMaximizable = false; p.IsResizable = false; }
-        var root = new StackPanel { Padding = new Thickness(26, 40, 26, 22), Spacing = 0 };
-        root.Children.Add(Ui.Text("Pair over Wi‑Fi", 26, Microsoft.UI.Text.FontWeights.Bold));
-        root.Children.Add(Ui.Text("No cable needed. Once per phone.", 13, Microsoft.UI.Text.FontWeights.Medium, 0.65));
+        Brand.GlassWindow(this, "Pair over Wi-Fi", 400, 660);
+        var page = new StackPanel { Padding = new Thickness(26, 38, 26, 22) };
+        page.Children.Add(Brand.Header("Pair over Wi‑Fi", "No cable needed. Once per phone.", icon: false));
 
-        // The QR on a white card: scanners need the white around it.
-        var qr = new Image { Width = 210, Height = 210, Source = Qr($"WIFI:T:ADB;S:{name};P:{code};;") };
+        // The QR on a white card, in either mode: scanners need the white around it.
+        var qr = new Image { Width = 200, Height = 200, Source = Qr($"WIFI:T:ADB;S:{name};P:{code};;") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(qr, "Pairing QR code");
-        root.Children.Add(new Border
+        var card = new Border
         {
-            Child = qr, Padding = new Thickness(16), CornerRadius = new CornerRadius(22), Background = new SolidColorBrush(Microsoft.UI.Colors.White),
-            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 22),
-        });
+            Child = qr, Padding = new Thickness(18), CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 24, 0, 22),
+            Translation = new System.Numerics.Vector3(0, 0, 24), Shadow = new ThemeShadow(),
+        };
+        page.Children.Add(card);
 
         var steps = new StackPanel { Spacing = 11 };
-        string[] tips = ["On the phone, open Settings ▸ Developer options ▸ Wireless debugging.", "Tap Pair device with QR code.", "Scan this code. Keep the phone on the same Wi‑Fi as this PC."];
-        for (int i = 0; i < tips.Length; i++)
-        {
-            var row = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() } };
-            row.Children.Add(new Border
-            {
-                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), VerticalAlignment = VerticalAlignment.Top,
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(46, Ui.Jade.R, Ui.Jade.G, Ui.Jade.B)),
-                Child = new TextBlock { Text = $"{i + 1}", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            });
-            var t = Ui.Text(tips[i], 13);
-            Grid.SetColumn(t, 1);
-            row.Children.Add(t);
-            steps.Children.Add(row);
-        }
-        root.Children.Add(Card(steps));
-        status.Margin = new Thickness(0, 14, 0, 0);
-        root.Children.Add(Card(status));
+        steps.Children.Add(Brand.Tip(1, "On the phone, open Settings ▸ Developer options ▸ Wireless debugging."));
+        steps.Children.Add(Brand.Tip(2, "Tap Pair device with QR code."));
+        steps.Children.Add(Brand.Tip(3, "Scan this code. Keep the phone on the same Wi‑Fi as this PC."));
+        page.Children.Add(Brand.Glass(steps));
+        var statusCard = Brand.Glass(status, 16, 14);
+        statusCard.Margin = new Thickness(0, 14, 0, 0);
+        page.Children.Add(statusCard);
+        var root = new Grid();
+        root.Children.Add(Brand.Glow());
+        root.Children.Add(page);
+        // Only this strip along the top drags the window; without it Windows treats the whole window as title bar.
+        var drag = new Grid { Height = 36, VerticalAlignment = VerticalAlignment.Top, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        root.Children.Add(drag);
         Content = root;
+        SetTitleBar(drag);
 
         timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromSeconds(1);
@@ -68,13 +65,6 @@ sealed class PairingWindow : Window
         Closed += (_, _) => { timer.Stop(); if (current == this) current = null; };
         Start();
     }
-
-    static Border Card(UIElement child) => new()
-    {
-        Child = child, Padding = new Thickness(16), CornerRadius = new CornerRadius(16), Margin = new Thickness(0, 0, 0, 12),
-        Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-        BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
-    };
 
     static BitmapImage Qr(string text)
     {
@@ -122,7 +112,7 @@ sealed class PairingWindow : Window
         {
             "paired" => new FontIcon { Glyph = "", FontSize = 20, Foreground = new SolidColorBrush(Ui.Jade) },
             "failed" => new FontIcon { Glyph = "", FontSize = 20, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF7, 0x93, 0x1E)) },
-            _ => new ProgressRing { IsActive = true, Width = 18, Height = 18 },
+            _ => new ProgressRing { IsActive = true, Width = 18, Height = 18, Foreground = new SolidColorBrush(Brand.Jade) },
         };
         status.Children.Add(icon);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };

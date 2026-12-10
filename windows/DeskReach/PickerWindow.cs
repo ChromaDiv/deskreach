@@ -16,25 +16,35 @@ sealed class PickerWindow : Window
     readonly List<Action> waiting = []; // callbacks for the poll in progress
     DateTime lastReconnect;
 
+    readonly TextBlock heading = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 26, 0, 12) };
+    readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+
     public PickerWindow()
     {
-        Ui.Setup(this, "DeskReach", 440, 560);
-        var header = new StackPanel { Margin = new Thickness(28, 44, 28, 18), Spacing = 2 };
-        header.Children.Add(Ui.Text("DeskReach", 30, FontWeights.SemiBold));
-        header.Children.Add(Ui.Text("by ChromaDiv", 13, opacity: 0.6));
-        var root = new Grid { RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = new GridLength(1, GridUnitType.Star) }, new() { Height = GridLength.Auto } } };
-        root.Children.Add(header);
-        var scroll = new ScrollViewer { Content = list, Padding = new Thickness(20, 0, 20, 0) };
-        Grid.SetRow(scroll, 1);
-        root.Children.Add(scroll);
-        var pair = new Button { Content = "Pair over Wi‑Fi", HorizontalAlignment = HorizontalAlignment.Stretch };
-        pair.Click += (_, _) => PairingWindow.Show();
-        var foot = new StackPanel { Spacing = 10, Margin = new Thickness(28, 12, 28, 20) };
-        foot.Children.Add(pair);
-        foot.Children.Add(Ui.Text("Or plug in once: your phone then also works over Wi‑Fi until it restarts.", 12, opacity: 0.6));
-        Grid.SetRow(foot, 2);
-        root.Children.Add(foot);
+        Brand.GlassWindow(this, "DeskReach", 420, 560);
+        heading.Foreground = Brand.Secondary;
+        var page = new Grid
+        {
+            Padding = new Thickness(26, 38, 26, 22),
+            RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto }, new() { Height = new GridLength(1, GridUnitType.Star) }, new() { Height = GridLength.Auto } },
+        };
+        page.Children.Add(Brand.Header("DeskReach", "by ChromaDiv"));
+        Grid.SetRow(heading, 1);
+        page.Children.Add(heading);
+        scroll.Content = list;
+        Grid.SetRow(scroll, 2);
+        page.Children.Add(scroll);
+        var foot = Footer();
+        Grid.SetRow(foot, 3);
+        page.Children.Add(foot);
+        var root = new Grid();
+        root.Children.Add(Brand.Glow());
+        root.Children.Add(page);
+        // Only this strip along the top drags the window; without it Windows treats the whole window as title bar.
+        var drag = new Grid { Height = 36, VerticalAlignment = VerticalAlignment.Top, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        root.Children.Add(drag);
         Content = root;
+        SetTitleBar(drag);
         Render();
         var t = DispatcherQueue.CreateTimer();
         t.Interval = TimeSpan.FromSeconds(1);
@@ -42,6 +52,30 @@ sealed class PickerWindow : Window
         t.Start();
         Poll();
         Closed += (_, _) => { foreach (var w in open.Values.ToList()) w.Close(); Application.Current.Exit(); };
+    }
+
+    static FrameworkElement Footer()
+    {
+        var foot = new StackPanel { Spacing = 10, Margin = new Thickness(0, 16, 0, 0) };
+        if (Adb.Path == null)
+        {
+            var warn = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            warn.Children.Add(new FontIcon { Glyph = "\uE7BA", FontSize = 14, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF7, 0x93, 0x1E)) });
+            warn.Children.Add(new TextBlock { Text = "DeskReach needs adb: winget install Google.PlatformTools", FontSize = 12.5, TextWrapping = TextWrapping.Wrap });
+            foot.Children.Add(warn);
+        }
+        var row = new Grid { ColumnDefinitions = { new() { Width = GridLength.Auto }, new() } };
+        var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        label.Children.Add(new FontIcon { Glyph = "\uED14", FontSize = 15 }); // QR code
+        label.Children.Add(new TextBlock { Text = "Pair over Wi‑Fi" });
+        var pair = new Button { Content = label, Padding = new Thickness(14, 8, 14, 9), CornerRadius = new CornerRadius(10) };
+        pair.Click += (_, _) => PairingWindow.Show();
+        row.Children.Add(pair);
+        var note = new TextBlock { Text = "Cable or Wi‑Fi, switched automatically", FontSize = 12, Foreground = Brand.Secondary, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 0, 0, 0) };
+        Grid.SetColumn(note, 1);
+        row.Children.Add(note);
+        foot.Children.Add(row);
+        return foot;
     }
 
     public Device? Find(string id) => phones.FirstOrDefault(p => p.Id == id);
@@ -78,44 +112,51 @@ sealed class PickerWindow : Window
     void Render()
     {
         list.Children.Clear();
-        if (Adb.Path == null)
-        {
-            list.Children.Add(Card(Ui.Glyph("", 22), "DeskReach needs adb",
-                "Install Android's platform tools and put adb.exe on your PATH, or in an adb folder next to DeskReach.exe.", null));
-            return;
-        }
-        if (phones.Count == 0)
-        {
-            list.Children.Add(Card(new ProgressRing { IsActive = true, Width = 22, Height = 22 }, "Looking for your phone",
-                "Plug in your Android phone with USB debugging on, and tap Allow on the phone.", null));
-            return;
-        }
-        foreach (var d in phones)
-        {
-            var b = new Button { Content = "Open", Style = (Style)Application.Current.Resources["AccentButtonStyle"], MinWidth = 76 };
-            b.Click += (_, _) => Open(d);
-            list.Children.Add(Card(Ui.Glyph("", 22), d.Name, d.Wireless ? "Wi‑Fi" : "Cable", b));
-        }
+        heading.Text = phones.Count == 0 ? "Connect a phone" : "Choose a phone";
+        if (phones.Count == 0) { list.Children.Add(Searching()); return; }
+        foreach (var d in phones) list.Children.Add(Card(d));
     }
 
-    static Border Card(UIElement icon, string title, string detail, UIElement? action)
+    /// One phone: a glass card that opens it when clicked.
+    UIElement Card(Device d)
     {
         var g = new Grid { ColumnSpacing = 14, ColumnDefinitions = { new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto } } };
-        var badge = new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(12), Child = icon,
-            Background = new SolidColorBrush(Windows.UI.Color.FromArgb(40, Ui.Jade.R, Ui.Jade.G, Ui.Jade.B)) };
-        g.Children.Add(badge);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
-        text.Children.Add(Ui.Text(title, 15, FontWeights.SemiBold));
-        text.Children.Add(Ui.Text(detail, 12, opacity: 0.65));
-        Grid.SetColumn(text, 1);
-        g.Children.Add(text);
-        if (action != null) { Grid.SetColumn((FrameworkElement)action, 2); ((FrameworkElement)action).VerticalAlignment = VerticalAlignment.Center; g.Children.Add(action); }
-        return new Border
+        g.Children.Add(Brand.Tile());
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 3 };
+        words.Children.Add(new TextBlock { Text = d.Name, FontSize = 17, FontWeight = FontWeights.SemiBold });
+        var how = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        how.Children.Add(new FontIcon { Glyph = d.Wireless ? "\uE701" : "\uE88E", FontSize = 13, Foreground = Brand.Secondary }); // Wi-Fi / USB
+        how.Children.Add(new TextBlock { Text = d.Wireless ? "Wi‑Fi" : "Cable", FontSize = 13, Foreground = Brand.Secondary });
+        words.Children.Add(how);
+        Grid.SetColumn(words, 1);
+        g.Children.Add(words);
+        var pill = Brand.Pill("Open");
+        Grid.SetColumn((FrameworkElement)pill, 2);
+        g.Children.Add(pill);
+        var b = new Button
         {
-            Child = g, Padding = new Thickness(14), CornerRadius = new CornerRadius(14),
+            Content = g, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(14), CornerRadius = new CornerRadius(20),
             Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], BorderThickness = new Thickness(1),
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Open {d.Name} over {(d.Wireless ? "Wi-Fi" : "the cable")}");
+        b.Click += (_, _) => Open(d);
+        return b;
+    }
+
+    /// Nothing found yet: a softly pulsing phone, and what to do.
+    static UIElement Searching()
+    {
+        var s = new StackPanel { Spacing = 16 };
+        s.Children.Add(Brand.Pulse());
+        s.Children.Add(new TextBlock { Text = "Looking for your phone…", FontSize = 16, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        var tips = new StackPanel { Spacing = 10 };
+        tips.Children.Add(Brand.Tip(1, "On the phone, turn on USB debugging in Developer options."));
+        tips.Children.Add(Brand.Tip(2, "Plug it into this PC and tap Allow on the phone."));
+        tips.Children.Add(Brand.Tip(3, "No cable? Pair over Wi‑Fi below."));
+        s.Children.Add(Brand.Glass(tips));
+        return s;
     }
 
     void Open(Device d)

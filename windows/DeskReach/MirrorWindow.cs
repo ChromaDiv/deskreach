@@ -49,6 +49,7 @@ sealed class MirrorWindow : Window
         frame = new Window();
         Ui.Setup(frame, d.Name, 340, 340 * videoH / videoW);
         frame.ExtendsContentIntoTitleBar = false;
+        frame.SystemBackdrop = new ClearGlass(); // translucent glass: the desktop shows through the bar and rail
         if (frame.AppWindow.Presenter is OverlappedPresenter fp) { fp.IsMaximizable = false; fp.IsResizable = false; fp.SetBorderAndTitleBar(true, false); }
         title = new Grid { Height = TitleH, VerticalAlignment = VerticalAlignment.Top, ColumnDefinitions = { new(), new() { Width = GridLength.Auto } } };
         var name = Ui.Text(d.Name, 12, opacity: 0.85);
@@ -355,7 +356,7 @@ sealed class MirrorWindow : Window
         void Paint()
         {
             bool dark = g.ActualTheme == ElementTheme.Dark;
-            uint[] stops = dark ? [0xFF1B7A5E, 0xFF145C48, 0xFF0E3B30, 0xFF0B2620] : [0xFF8FD9BD, 0xFFB5E7D3, 0xFFD3F1E5, 0xFFE6F7F0];
+            uint[] stops = dark ? [0xE61B7A5E, 0xE0145C48, 0xD90E3B30, 0xD90B2620] : [0xE68FD9BD, 0xE0B5E7D3, 0xD9D3F1E5, 0xD9E6F7F0]; // a little of the glass shows through
             for (int i = 0; i < 4; i++) fill.GradientStops[i].Color = C(stops[i]);
             sheetBrush.Color = dark ? C(0x962E9C7A) : C(0x8C5FC9A3);
             shadeEdge.Color = dark ? C(0x8C061410) : C(0x400B4A37);
