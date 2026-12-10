@@ -401,10 +401,14 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         layout()
     }
 
-    /// A drag on one of the screen-edge handles: new size from the edge that moved (the phone's shape kept),
-    /// with the top edge staying put, and the side opposite the dragged one too.
+    /// A drag on one of the screen-edge handles.
     private func resize(_ edge: ResizeEdges.Edge, from start: NSRect, moved d: CGPoint) {
-        let s = video.videoSize
+        window.setFrame(Self.resized(edge, from: start, moved: d, video: video.videoSize, minWidth: window.minSize.width), display: true)
+    }
+
+    /// The window frame for a screen-edge handle drag: new size from the edge that moved (the phone's shape
+    /// kept), with the top edge staying put, and the side opposite the dragged one too.
+    static func resized(_ edge: ResizeEdges.Edge, from start: NSRect, moved d: CGPoint, video s: CGSize, minWidth: CGFloat) -> NSRect {
         func size(width w: CGFloat) -> NSSize { NSSize(width: w, height: (w - 2 * Self.edge) * s.height / s.width + Self.bar + Self.edge) }
         func size(height h: CGFloat) -> NSSize { NSSize(width: (h - Self.bar - Self.edge) * s.width / s.height + 2 * Self.edge, height: h) }
         var n: NSSize
@@ -412,20 +416,25 @@ final class MirrorWindowController: NSObject, NSWindowDelegate {
         case .right: n = size(width: start.width + d.x)
         case .left: n = size(width: start.width - d.x)
         case .bottom: n = size(height: start.height - d.y)
-        case .bottomRight: n = abs(d.x) >= abs(d.y) ? size(width: start.width + d.x) : size(height: start.height - d.y)
-        case .bottomLeft: n = abs(d.x) >= abs(d.y) ? size(width: start.width - d.x) : size(height: start.height - d.y)
+        // Corners: the size the sideways move asks for or the one the downward move asks for, whichever is
+        // larger. Picking whichever move was bigger flip-flopped on diagonal drags and made the window jump.
+        case .bottomRight:
+            let a = size(width: start.width + d.x), b = size(height: start.height - d.y)
+            n = a.width >= b.width ? a : b
+        case .bottomLeft:
+            let a = size(width: start.width - d.x), b = size(height: start.height - d.y)
+            n = a.width >= b.width ? a : b
         }
-        if n.width < window.minSize.width { n = size(width: window.minSize.width) }
+        if n.width < minWidth { n = size(width: minWidth) }
         let x: CGFloat
         switch edge {
         case .left, .bottomLeft: x = start.maxX - n.width // right side stays
         case .bottom: x = start.midX - n.width / 2        // grows evenly from the middle
         default: x = start.minX                            // left side stays
         }
-        window.setFrame(NSRect(x: x, y: start.maxY - n.height, width: n.width, height: n.height), display: true)
+        return NSRect(x: x, y: start.maxY - n.height, width: n.width, height: n.height)
     }
 
-    /// Keeps the phone's shape whichever edge or corner is dragged: the side that moved more leads.
     /// Width leads unless only the height is being dragged (top or bottom edge). Deciding by "which changed
     /// more" flip-flopped on diagonal drags and made the window twitch.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {

@@ -198,5 +198,15 @@ func selfTest() {
     precondition(edges.edge(at: NSPoint(x: -3, y: 300)) == .left && edges.edge(at: NSPoint(x: 302, y: 300)) == .right, "side handles")
     precondition(edges.edge(at: NSPoint(x: 150, y: -4)) == .bottom, "bottom handle")
     precondition(edges.edge(at: NSPoint(x: 150, y: 300)) == nil && edges.edge(at: NSPoint(x: -3, y: 590)) == nil, "none inside or along the top")
+    // Corner resize: a wobbly diagonal drag outward only ever grows the window (it used to jump back and forth).
+    var last: CGFloat = 0
+    for i in 0..<200 {
+        let t = CGFloat(i), wobble = CGFloat(i % 2 == 0 ? 0.6 : -0.6)
+        let f = MirrorWindowController.resized(.bottomRight, from: NSRect(x: 100, y: 100, width: 400, height: 900),
+                                               moved: CGPoint(x: t + wobble, y: -(t - wobble)), video: CGSize(width: 1080, height: 2400), minWidth: 220)
+        precondition(f.width >= last - 1.3, "corner resize jumped back at step \(i)")
+        precondition(abs(f.maxY - 1000) < 0.001, "top edge stays put")
+        last = f.width
+    }
     print("selftest ok")
 }
